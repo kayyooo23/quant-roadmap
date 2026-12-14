@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-cpp-sequence-containers-1",
+  "release": "r2-cpp-associative-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -29,6 +29,11 @@
     "cpp-queue": "std::queue: FIFO и обработка задач",
     "cpp-deque": "std::deque: два конца и скользящее окно",
     "cpp-priority-queue": "std::priority_queue: куча, приоритеты и равные ключи",
-    "cpp-list": "std::list: узлы, итераторы и splice"
+    "cpp-list": "std::list: узлы, итераторы и splice",
+    "cpp-unordered-map": "std::unordered_map: хеширование, коллизии и поиск",
+    "cpp-map": "std::map: упорядоченный словарь и диапазоны ключей",
+    "cpp-multimap": "std::multimap: эквивалентные ключи и equal_range",
+    "cpp-erase-remove": "Erase-remove: удаление элементов по условию",
+    "cpp-chrono": "std::chrono: часы, длительности и дедлайны"
   }
 }
