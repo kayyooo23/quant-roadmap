@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-cpp-diagnostics-1",
+  "release": "r2-cpp-sequence-containers-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -23,6 +23,12 @@
     "cpp-ub": "Неопределённое поведение C++: границы и диагностика",
     "cpp-auto": "auto в C++: вывод типа, ссылки и копии",
     "cpp-scope": "Область видимости C++: блоки и поиск имён",
-    "cpp-casts": "Приведения типов C++: static_cast, dynamic_cast и границы"
+    "cpp-casts": "Приведения типов C++: static_cast, dynamic_cast и границы",
+    "cpp-vector-practice": "Практика vector: min/max, поиск и разворот",
+    "cpp-stack": "std::stack: алгоритмы с порядком LIFO",
+    "cpp-queue": "std::queue: FIFO и обработка задач",
+    "cpp-deque": "std::deque: два конца и скользящее окно",
+    "cpp-priority-queue": "std::priority_queue: куча, приоритеты и равные ключи",
+    "cpp-list": "std::list: узлы, итераторы и splice"
   }
 }
