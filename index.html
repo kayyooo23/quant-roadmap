@@ -395,6 +395,8 @@
   .github-profile:hover span{text-decoration:underline}
   @media(max-width:480px){.github-profile{margin-left:12px}.github-profile img{width:72px;height:72px}}
 </style>
+<link rel="stylesheet" href="library/library.css">
+<script src="library/library.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -454,6 +456,7 @@
   </div>
 
   <div class="rm" id="rm"></div>
+  <section id="library" role="tabpanel" aria-labelledby="library-tab" hidden></section>
 
   <footer>Отметки хранятся в этом браузере (localStorage). На другом устройстве прогресс будет свой.</footer>
 </div>
@@ -873,18 +876,28 @@ document.getElementById("overall").addEventListener("click", e => {
 
 function renderTabs(){
   const el = document.getElementById("tabs");
+  const focusedTrack = el.contains(document.activeElement) ? document.activeElement.dataset.track : null;
+  const libraryWasFocused = document.activeElement.id === "library-tab";
   el.innerHTML = DATA.map(track => {
     const s = trackStats(track);
     const pct = s.total ? Math.round(s.done / s.total * 100) : 0;
     const w = n => s.total ? (n / s.total * 100) : 0;
     return `<button type="button" class="tab" role="tab" data-track="${track.id}"
-        aria-selected="${track.id === activeTrack}" style="color:var(${track.accent})">
+        aria-selected="${!library.isOpen() && track.id === activeTrack}" style="color:var(${track.accent})">
       <span class="t-name">${esc(track.name)}${track.optional ? " · по желанию" : ""}</span>
       <span class="t-num">${pct}% · ${s.done}/${s.total}</span>
       <span class="bar"><span style="width:${w(s.done)}%;background:#16a34a"></span><span style="width:${w(s.learning)}%;background:#9b83e6"></span></span>
     </button>`;
-  }).join("");
-  el.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => switchTrack(b.dataset.track)));
+  }).join("") + `<button type="button" class="tab library-tab" id="library-tab" role="tab"
+    aria-controls="library" aria-selected="${library.isOpen()}"><span class="t-name">Библиотека знаний</span></button>`;
+  el.querySelectorAll("[data-track]").forEach(b => b.addEventListener("click", () => {
+    if(library.isOpen()) library.openTrack(b.dataset.track);
+    else switchTrack(b.dataset.track);
+  }));
+  const libraryTab = document.getElementById("library-tab");
+  libraryTab.addEventListener("click", () => library.openCatalog());
+  if(focusedTrack) el.querySelector(`[data-track="${focusedTrack}"]`)?.focus({preventScroll:true});
+  if(libraryWasFocused) libraryTab.focus({preventScroll:true});
 }
 
 function switchTrack(id){
@@ -907,7 +920,7 @@ function renderMap(){
     const shift = i % 2 === 0 ? "shift-a" : "shift-b";
     const c = countTopics(g.topics);
     const subs = g.topics.map(t =>
-      `<button type="button" class="node sub" data-id="${t.id}" data-status="${getStatus(t)}">${esc(t.label)}${!ivOnly && INTERVIEW.has(t.id) ? ' <span class="iv-mark" title="Спрашивают на собеседовании">🎯</span>' : ""}</button>`
+      `<button type="button" class="node sub" aria-haspopup="menu" aria-expanded="false" data-id="${t.id}" data-status="${getStatus(t)}">${esc(t.label)}${!ivOnly && INTERVIEW.has(t.id) ? ' <span class="iv-mark" title="Спрашивают на собеседовании">🎯</span>' : ""}</button>`
     ).join("");
     return `<div class="rm-row ${side} ${shift}">
       <div class="rm-main"><div class="node main" data-status="${groupStatus(g)}">${esc(g.name)}<small>${c.done} / ${c.total}</small></div></div>
@@ -970,7 +983,15 @@ function drawLines(){
 }
 
 let openMenu = null;
-function closeMenu(){ if(openMenu){ openMenu.remove(); openMenu = null; } }
+function closeMenu(restoreFocus = false){
+  if(!openMenu) return;
+  const id = openMenu.dataset.for;
+  openMenu.remove();
+  openMenu = null;
+  const trigger = document.querySelector(`.node.sub[data-id="${id}"]`);
+  trigger?.setAttribute("aria-expanded", "false");
+  if(restoreFocus) trigger?.focus({preventScroll:true});
+}
 function showMenu(node){
   closeMenu();
   const id = node.dataset.id;
@@ -978,6 +999,7 @@ function showMenu(node){
   const menu = document.createElement("div");
   menu.className = "menu";
   menu.setAttribute("role", "menu");
+  menu.setAttribute("aria-label", findTopic(id).label);
   menu.dataset.for = id;
   [["learning","📖 В процессе"],["done","✓ Сделано"],["skip","✕ Пропустить"],["pending","Сбросить"]].forEach(([value,label]) => {
     const b = document.createElement("button");
@@ -997,6 +1019,32 @@ function showMenu(node){
     });
     menu.appendChild(b);
   });
+  const lesson = document.createElement("button");
+  lesson.type = "button";
+  lesson.className = "open-lesson";
+  lesson.setAttribute("role", "menuitem");
+  lesson.textContent = "Открыть лекцию";
+  lesson.addEventListener("click", () => library.openFromTree(id));
+  menu.appendChild(lesson);
+  menu.addEventListener("keydown", e => {
+    if(e.key === "Tab") {
+      closeMenu(true);
+      return;
+    }
+    const buttons = [...menu.querySelectorAll("button")];
+    const index = buttons.indexOf(document.activeElement);
+    const next = {
+      ArrowRight: (index + 1) % buttons.length,
+      ArrowDown: (index + 1) % buttons.length,
+      ArrowLeft: (index + buttons.length - 1) % buttons.length,
+      ArrowUp: (index + buttons.length - 1) % buttons.length,
+      Home: 0,
+      End: buttons.length - 1,
+    }[e.key];
+    if(typeof next !== "number") return;
+    e.preventDefault();
+    buttons[next].focus();
+  });
   document.body.appendChild(menu);
   const r = node.getBoundingClientRect();
   const mw = menu.offsetWidth, mh = menu.offsetHeight;
@@ -1007,17 +1055,23 @@ function showMenu(node){
   menu.style.left = left + "px";
   menu.style.top = top + "px";
   openMenu = menu;
+  node.setAttribute("aria-expanded", "true");
   menu.querySelector("button").focus({preventScroll:true});
 }
 document.addEventListener("click", e => {
   if(openMenu && !openMenu.contains(e.target)) closeMenu();
 });
-document.addEventListener("keydown", e => { if(e.key === "Escape") closeMenu(); });
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeMenu(true); });
+
+const library = createKnowledgeLibrary({
+  tracks:DATA, getStatus, switchTrack, getActiveTrack:() => activeTrack, render, closeMenu,
+});
 
 function render(){
   renderOverall();
   renderTabs();
-  renderMap();
+  if(library.isOpen()) library.refreshStatuses();
+  else renderMap();
 }
 
 function initTheme(){
@@ -1312,7 +1366,7 @@ function initSync(){
 }
 
 initTheme();
-render();
+library.start();
 initSync();
 let resizeTimer;
 let lastWidth = window.innerWidth;

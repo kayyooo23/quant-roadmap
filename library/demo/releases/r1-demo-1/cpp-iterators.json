@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "release": "r1-demo-1",
+  "topicId": "cpp-iterators",
+  "sections": [
+    {
+      "id": "theory",
+      "title": "Что показывает пример",
+      "blocks": [
+        {"type": "text", "text": "Итератор указывает на позицию в контейнере. В примере begin() возвращает итератор на первый элемент, а end() обозначает границу диапазона."},
+        {"type": "code", "language": "cpp", "code": "const std::vector<int> values{3, 5, 8};\nfor (auto it = values.begin(); it != values.end(); ++it) {\n    std::cout << *it << '\\n';\n}"}
+      ],
+      "sections": [
+        {
+          "id": "cost",
+          "title": "Сложность обхода",
+          "blocks": [
+            {"type": "table", "caption": "Операции для std::vector", "columns": ["Операция", "Сложность"], "rows": [["Один шаг итератора", "O(1)"], ["Полный обход", "O(n)"]]}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Проверка понимания",
+      "blocks": [
+        {"type": "question", "prompt": "Можно ли разыменовать end()?", "answer": "Нет. Итератор end() указывает за последний элемент."},
+        {"type": "related", "ids": ["cpp-vector-basics", "cpp-algorithms"]}
+      ]
+    }
+  ]
+}

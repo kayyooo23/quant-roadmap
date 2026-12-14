@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-pilot-1",
+  "lessons": {
+    "cpp-iterators": "Итераторы и их категории"
+  }
+}
