@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-cpp-object-storage-1",
+  "release": "r2-cpp-ownership-network-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -8,6 +8,10 @@
     "cpp-vector-basics": "std::vector: индексы, размер и ёмкость",
     "cpp-memory-model": "Память в C++: стек, куча и продолжительность хранения",
     "cpp-pointers": "Указатели C++: разыменование, const и this",
-    "cpp-lifetime": "Время жизни объектов C++: хранилище, ссылки и временные объекты"
+    "cpp-lifetime": "Время жизни объектов C++: хранилище, ссылки и временные объекты",
+    "cpp-raii": "RAII в C++: владение ресурсом и освобождение",
+    "cpp-smart-ptr": "Умные указатели C++: unique_ptr, shared_ptr и weak_ptr",
+    "cpp-overload": "Перегрузка функций C++: выбор и неоднозначность",
+    "sys-tcp-udp": "TCP/IP: уровни, поток TCP и датаграммы UDP"
   }
 }

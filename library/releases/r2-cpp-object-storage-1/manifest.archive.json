@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-cpp-object-storage-1",
+  "lessons": {
+    "cpp-iterators": "Итераторы и их категории",
+    "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
+    "cpp-lambdas": "Лямбды C++: параметры, захваты и время жизни",
+    "cpp-vector-basics": "std::vector: индексы, размер и ёмкость",
+    "cpp-memory-model": "Память в C++: стек, куча и продолжительность хранения",
+    "cpp-pointers": "Указатели C++: разыменование, const и this",
+    "cpp-lifetime": "Время жизни объектов C++: хранилище, ссылки и временные объекты"
+  }
+}
