@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-stl-foundations-1",
+  "lessons": {
+    "cpp-iterators": "Итераторы и их категории",
+    "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
+    "cpp-lambdas": "Лямбды C++: параметры, захваты и время жизни",
+    "cpp-vector-basics": "std::vector: индексы, размер и ёмкость"
+  }
+}
