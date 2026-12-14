@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-cpp-function-contracts-1",
+  "release": "r2-cpp-diagnostics-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -17,6 +17,12 @@
     "cpp-references": "Ссылки C++: псевдонимы, параметры и время жизни",
     "cpp-const": "const и constexpr: неизменяемость и вычисления при компиляции",
     "cpp-move": "Перемещение в C++: std::move и rvalue-ссылки",
-    "cpp-exceptions": "Исключения C++: throw, catch и границы обработки"
+    "cpp-exceptions": "Исключения C++: throw, catch и границы обработки",
+    "cpp-new-delete": "new и delete: выделение, создание и освобождение",
+    "cpp-leaks": "Утечки памяти C++: владение и диагностика",
+    "cpp-ub": "Неопределённое поведение C++: границы и диагностика",
+    "cpp-auto": "auto в C++: вывод типа, ссылки и копии",
+    "cpp-scope": "Область видимости C++: блоки и поиск имён",
+    "cpp-casts": "Приведения типов C++: static_cast, dynamic_cast и границы"
   }
 }
