@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-recursion-trees-review-1",
+  "topicId": "alg-sorting",
+  "sections": [
+    {
+      "id": "merge",
+      "title": "Слияние: половины сортируются отдельно, затем объединяются",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В сохранённом задании по C++ нужно было отсортировать вектор через std::sort и объяснить сложность. Здесь разберём два механизма, которые можно реализовать и проследить вручную. Начнём с [4A, 2B, 4C, 1D], где буквы отмечают первоначальный порядок записей с одинаковым ключом."
+        },
+        {
+          "type": "table",
+          "caption": "Сортировка слиянием",
+          "columns": [
+            "Этап",
+            "Состояние",
+            "Действие"
+          ],
+          "rows": [
+            [
+              "Разбиение",
+              "[4A, 2B] | [4C, 1D]",
+              "Каждая половина сортируется отдельно до поддиапазонов длины 1."
+            ],
+            [
+              "Половины готовы",
+              "[2B, 4A] | [1D, 4C]",
+              "Читаем только первые ещё не выданные элементы каждой половины."
+            ],
+            [
+              "Выбор 1D и 2B",
+              "[1D, 2B] | остаются [4A] и [4C]",
+              "Оба меньших ключа уже на своих местах в общем порядке."
+            ],
+            [
+              "Равные ключи",
+              "[1D, 2B, 4A, 4C]",
+              "На равенстве берём левый элемент, поэтому исходный порядок 4A, 4C сохраняется."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "После каждого выбора готовый префикс содержит наименьшие элементы всего объединяемого диапазона в правильном порядке. Первые ещё не выбранные элементы отсортированных половин — минимумы своих остатков, поэтому меньший из них является минимумом всего оставшегося диапазона. Когда одна половина исчерпана, допиши остаток другой в её порядке. По уровням рекурсии суммарно обрабатывается O(n) элементов, уровней O(log n). Реализация переиспользует буфер размера n и требует O(log n) кадров рекурсии. Если на равенстве брать из правой половины, сортировка перестанет быть стабильной."
+        },
+        {
+          "type": "text",
+          "text": "Предусловия учебной mergeSort для показанного типа Record: first <= last <= data.size() и buffer.size() >= data.size(). Буфер должен быть отдельным вектором. Сортируется полуоткрытый диапазон [first, last)."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <algorithm>\n#include <cstddef>\n#include <iostream>\n#include <vector>\n\nstruct Record { int key; char label; };\n\nvoid mergeSort(std::vector<Record>& data, std::vector<Record>& buffer,\n               std::size_t first, std::size_t last) {\n    if (last - first < 2) return;\n    const auto middle = first + (last - first) / 2;\n    mergeSort(data, buffer, first, middle);\n    mergeSort(data, buffer, middle, last);\n    std::size_t left = first, right = middle;\n    for (auto dest = first; dest < last; ++dest) {\n        if (right == last || (left < middle && data[left].key <= data[right].key))\n            buffer[dest] = data[left++];\n        else\n            buffer[dest] = data[right++];\n    }\n    for (auto i = first; i < last; ++i) data[i] = buffer[i];\n}\n\nint main() {\n    std::vector<Record> data{{4, 'A'}, {2, 'B'}, {4, 'C'}, {1, 'D'}};\n    std::vector<Record> buffer(data.size());\n    mergeSort(data, buffer, 0, 0);\n    mergeSort(data, buffer, 0, data.size());\n    if (!std::is_sorted(data.begin(), data.end(),\n                        [](const Record& a, const Record& b) { return a.key < b.key; }))\n        return 1;\n    if (data[2].label != 'A' || data[3].label != 'C') return 1;\n    for (std::size_t i = 0; i < data.size(); ++i)\n        std::cout << data[i].key << data[i].label << (i + 1 == data.size() ? '\\n' : ' ');\n}"
+        }
+      ]
+    },
+    {
+      "id": "partition",
+      "title": "Быстрая сортировка: сначала разделяем по опорному ключу",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Возьми [4, 2, 4, 1, 3]. Скопируй опорное значение 4. При трёхстороннем разбиении ведём границы lo, scan и hi. Перед каждым шагом [first, lo) содержит меньшие, [lo, scan) равные, [scan, hi) ещё неизвестные, [hi, last) большие. Для меньшего элемента продвигаем обе левые границы, для равного — только scan. Для большего уменьшаем hi и меняем текущий элемент с только что освобождённой позицией. Пришедшее справа значение ещё нужно проверить."
+        },
+        {
+          "type": "table",
+          "caption": "Разбиение [4, 2, 4, 1, 3] при pivot = 4",
+          "columns": [
+            "Рассмотрено",
+            "lo, scan, hi после шага",
+            "Массив"
+          ],
+          "rows": [
+            [
+              "4 равно",
+              "0, 1, 5",
+              "[4, 2, 4, 1, 3]"
+            ],
+            [
+              "2 меньше",
+              "1, 2, 5",
+              "[2, 4, 4, 1, 3]"
+            ],
+            [
+              "4 равно",
+              "1, 3, 5",
+              "[2, 4, 4, 1, 3]"
+            ],
+            [
+              "1 меньше",
+              "2, 4, 5",
+              "[2, 1, 4, 4, 3]"
+            ],
+            [
+              "3 меньше",
+              "3, 5, 5",
+              "[2, 1, 3, 4, 4]"
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Группа равных ключей уже на окончательном диапазоне. Рекурсия сортирует только меньшие и большие значения. При сбалансированных разбиениях получаем O(n log n) сравнений. При повторном делении на пустую часть и часть длиной n−1 возникает Θ(n²), а глубина простой рекурсии может стать линейной. Середина диапазона здесь выбирает позицию, а не медиану. Обмены могут менять относительный порядок равных записей."
+        },
+        {
+          "type": "text",
+          "text": "Предусловие учебной quickSort для вектора int: first <= last <= data.size(). Сортируется полуоткрытый диапазон [first, last). Реализации mergeSort и quickSort рассчитаны на типы показанных примеров."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <algorithm>\n#include <cstddef>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nvoid quickSort(std::vector<int>& data, std::size_t first, std::size_t last) {\n    if (last - first < 2) return;\n    const int pivot = data[first + (last - first) / 2];\n    std::size_t lo = first, scan = first, hi = last;\n    while (scan < hi) {\n        if (data[scan] < pivot) std::swap(data[lo++], data[scan++]);\n        else if (data[scan] > pivot) {\n            --hi;\n            std::swap(data[scan], data[hi]);\n        } else ++scan;\n    }\n    quickSort(data, first, lo);\n    quickSort(data, hi, last);\n}\n\nint main() {\n    const std::vector<std::vector<int>> cases{{}, {7}, {4, 4, 4}, {9, 8, 7, 6}, {4, 2, 4, 1, 3}};\n    for (auto data : cases) {\n        auto expected = data;\n        std::sort(expected.begin(), expected.end());\n        quickSort(data, 0, data.size());\n        if (expected != data) return 1;\n    }\n    auto example = cases.back();\n    quickSort(example, 0, example.size());\n    for (std::size_t i = 0; i < example.size(); ++i)\n        std::cout << example[i] << (i + 1 == example.size() ? '\\n' : ' ');\n}"
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Разбери равные ключи и выбор алгоритма",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Выполни первый проход трёхстороннего разбиения для [6, 2, 3] с опорным значением 2. Покажи, что проверяется сразу после обмена большего значения вправо. Затем реши, что выбрать для записей, у которых важно сохранить исходный порядок одинаковых ключей."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "После перемещения 6 вправо на его место приходит 3. scan при этом не меняется. Для устойчивого порядка вспомни правило выбора левой записи при слиянии."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "6 меняется с 3, затем ещё не проверенная 3 меняется с 2. Получаем [2, 3, 6], затем проверяем 2 и границы встречаются. Для сохранения порядка равных ключей подходят стабильное слияние или std::stable_sort. Стандарт задаёт требования к std::sort, включая оценку O(n log n) сравнений, и не предписывает приведённый учебный quickSort."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-algorithms",
+            "alg-binary-search",
+            "alg-complexity"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · sort и stable_sort",
+              "url": "https://eel.is/c++draft/alg.sort"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
