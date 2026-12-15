@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-algorithm-hash-queues-review-1",
+  "topicId": "alg-prefix-sums",
+  "sections": [
+    {
+      "id": "accumulation",
+      "title": "Как накопленная сумма превращается в запрос диапазона",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В сохранённом решении Running Sum of 1d Array каждая ячейка прибавляет уже обновлённую предыдущую. Для [3, −2, 5, 1] получится [3, 1, 6, 7]. Это включающие префиксы. Для запросов [left, right) введём нулевую позицию и определим prefix[i] как сумму первых i элементов."
+        },
+        {
+          "type": "table",
+          "caption": "Четыре исходных числа, пять границ",
+          "columns": [
+            "i",
+            "Что в сумме",
+            "prefix[i]"
+          ],
+          "rows": [
+            [
+              "0",
+              "Пустой префикс",
+              "0"
+            ],
+            [
+              "1",
+              "3",
+              "3"
+            ],
+            [
+              "2",
+              "3 − 2",
+              "1"
+            ],
+            [
+              "3",
+              "3 − 2 + 5",
+              "6"
+            ],
+            [
+              "4",
+              "3 − 2 + 5 + 1",
+              "7"
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Для [1, 3) возьми prefix[3] − prefix[1] = 6 − 3 = 3. Первые три числа содержат всё нужное и лишний первый элемент. Вычитание удаляет ровно лишний префикс. Для пустого диапазона обе границы совпадают и разность равна 0. Последний допустимый right равен n."
+        },
+        {
+          "type": "question",
+          "prompt": "Не нарушают ли отрицательные числа формулу?",
+          "answer": "Нет. Формула опирается на сложение и вычитание, поэтому монотонность массива префиксов не требуется. В нашем примере prefix[2] даже меньше prefix[1]."
+        }
+      ]
+    },
+    {
+      "id": "queries",
+      "title": "Собери префиксы один раз и проверь запросы",
+      "blocks": [
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cassert>\n#include <cstddef>\n#include <iostream>\n#include <vector>\n\nstd::vector<long long> buildPrefix(const std::vector<int>& values) {\n    std::vector<long long> prefix(values.size() + 1, 0);\n    for (std::size_t i = 0; i < values.size(); ++i)\n        prefix[i + 1] = prefix[i] + values[i];\n    return prefix;\n}\n\nlong long rangeSum(const std::vector<long long>& prefix,\n                   std::size_t left, std::size_t right) {\n    assert(left <= right && right < prefix.size());\n    return prefix[right] - prefix[left];\n}\n\nint main() {\n    const auto prefix = buildPrefix({3, -2, 5, 1});\n    assert(rangeSum(buildPrefix({}), 0, 0) == 0);\n    assert(rangeSum(prefix, 1, 3) == 3);\n    assert(rangeSum(prefix, 0, 4) == 7);\n    assert(rangeSum(prefix, 2, 2) == 0);\n    std::cout << rangeSum(prefix, 1, 3) << ' ' << rangeSum(prefix, 0, 4)\n              << ' ' << rangeSum(prefix, 2, 2) << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Построение требует O(n) времени и памяти, один запрос — O(1). Для q запросов общая работа O(n + q). Если элемент на позиции i изменился, затронуты все префиксы после i; прежние суммы использовать нельзя. long long увеличивает диапазон значений, но для произвольных ограничений входа проверь, что помещаются и префиксы, и их разности. assert отмечает предусловие учебной функции и не заменяет проверку внешнего ввода."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Посчитай диапазоны и проверь обновление",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Построй префиксы для [2, −4, 6, 3], вычисли [0, 2), [2, 4) и [4, 4). Потом замени −4 на 1. Какие позиции prefix нужно изменить и на какую величину?"
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Элемент на индексе 1 появляется впервые в prefix[2]. При замене −4 на 1 изменение суммы равно +5."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Исходные префиксы [0, 2, −2, 4, 7]. Ответы −2, 9 и 0. Прибавь 5 к prefix[2], prefix[3] и prefix[4]. Запрос [2, 4) остаётся 9, потому что одинаковая поправка вычитается."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-vector-basics",
+            "alg-complexity",
+            "alg-two-pointers"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Сохранённое решение 1480 · cpp-practice",
+              "url": "https://github.com/kayyooo23/cpp-practice/blob/8d730a4572fcde42af89bffbb6c98a597778379f/leetcode/arrays_and_hashing/1480_running_sum_of_1d_array.cpp"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

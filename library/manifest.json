@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-algorithm-practice-review-1",
+  "release": "r2-algorithm-hash-queues-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -37,6 +37,8 @@
     "cpp-chrono": "std::chrono: часы, длительности и дедлайны",
     "alg-complexity": "Сложность алгоритмов: как считать работу и память",
     "alg-two-pointers": "Два указателя: чтение, запись и инвариант",
-    "alg-prefix-sums": "Префиксные суммы: от накопления к запросам диапазона"
+    "alg-prefix-sums": "Префиксные суммы: от накопления к запросам диапазона",
+    "alg-hash": "Хеш-таблица: коллизии, поиск и удаление",
+    "alg-stack-queue": "Стек и очередь в задачах: вложенность и обход слоями"
   }
 }
