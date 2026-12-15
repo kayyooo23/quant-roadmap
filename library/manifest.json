@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-cpp-associative-depth-review-1",
+  "release": "r2-algorithm-practice-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -34,6 +34,9 @@
     "cpp-map": "std::map: упорядоченный словарь и диапазоны ключей",
     "cpp-multimap": "std::multimap: эквивалентные ключи и equal_range",
     "cpp-erase-remove": "Erase-remove: удаление элементов по условию",
-    "cpp-chrono": "std::chrono: часы, длительности и дедлайны"
+    "cpp-chrono": "std::chrono: часы, длительности и дедлайны",
+    "alg-complexity": "Сложность алгоритмов: как считать работу и память",
+    "alg-two-pointers": "Два указателя: чтение, запись и инвариант",
+    "alg-prefix-sums": "Префиксные суммы: от накопления к запросам диапазона"
   }
 }
