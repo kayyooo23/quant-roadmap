@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-algorithm-order-search-review-1",
+  "release": "r2-graph-search-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -43,6 +43,8 @@
     "cpp-bitwise": "Битовые операции C++: маски, флаги и сдвиги",
     "alg-bits": "Битовые трюки в задачах: XOR и установленные биты",
     "alg-sorting": "Сортировки слиянием и быстрая сортировка",
-    "alg-binary-search": "Бинарный поиск: границы, дубликаты и монотонный ответ"
+    "alg-binary-search": "Бинарный поиск: границы, дубликаты и монотонный ответ",
+    "alg-bfs-dfs": "BFS и DFS: слои, ветви и достижимость",
+    "alg-shortest": "Кратчайшие пути: алгоритм Дейкстры"
   }
 }

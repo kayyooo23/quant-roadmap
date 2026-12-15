@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-graph-search-review-1",
+  "topicId": "alg-shortest",
+  "sections": [
+    {
+      "id": "relaxation",
+      "title": "Почему теперь нужен минимум стоимости, а не первый сосед в очереди",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Взвешенный ориентированный граф моделирует стоимость переходов. Пусть S→A стоит 7, S→B — 2, B→A — 1, B→C — 6, B→D — 12, A→C — 2, C→D — 3. Изолированная E недостижима. Хотя до A можно пройти одним ребром, путь S→B→A стоит 3. Кратчайшее расстояние измеряется суммой весов, поэтому обычный BFS здесь оптимизирует другой критерий."
+        },
+        {
+          "type": "text",
+          "text": "Дейкстра хранит наилучшую известную стоимость d[v]. Для ребра u→v с весом w проверяем, лучше ли d[u] + w текущего d[v]. Если лучше, обновляем расстояние и предка v. Это релаксация. Следующей обрабатываем вершину с минимальным актуальным d. Ожидающие записи старых оценок можно оставить в куче и пропустить при извлечении."
+        },
+        {
+          "type": "table",
+          "caption": "Отдельные извлечения из очереди с приоритетом",
+          "columns": [
+            "Извлечение",
+            "Обновление",
+            "Почему"
+          ],
+          "rows": [
+            [
+              "S:0",
+              "A=7, B=2",
+              "Нашли два прямых перехода."
+            ],
+            [
+              "B:2",
+              "A=3, C=8, D=14",
+              "Путь до A через B лучше прямого."
+            ],
+            [
+              "A:3",
+              "C=5",
+              "Через A путь до C дешевле."
+            ],
+            [
+              "C:5",
+              "D=8",
+              "Обновляем D и запоминаем C как предка."
+            ],
+            [
+              "A:7, C:8",
+              "Пропуск старых записей.",
+              "Актуальные цены A и C уже 3 и 5."
+            ],
+            [
+              "D:8",
+              "Кратчайшая стоимость D равна 8.",
+              "В очереди также может оставаться старая D:14."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Обоснование выбора минимума: если до извлечённой вершины существовал бы более дешёвый путь, на нём была бы первая ещё не обработанная вершина. Предыдущее ребро на этом пути уже рассмотрено, поэтому её известная оценка была бы не больше стоимости этого префикса. При неотрицательных весах префикс не дороже всего пути. Получилась бы оценка меньше извлечённого минимума — противоречие. Нулевые веса допустимы. Отрицательный вес ломает вывод о стоимости префикса."
+        }
+      ]
+    },
+    {
+      "id": "implementation",
+      "title": "Ленивая очередь и восстановление пути",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Пример использует допустимые индексы, неотрицательные веса типа uint64_t и один источник. optional отличает отсутствие представимой стоимости от законного максимального значения uint64_t. Если сумма переполнялась бы, такой путь пропускается. Неотрицательные веса гарантируют, что продолжение этого пути не вернёт стоимость в диапазон. Чтобы пустая позиция означала именно недостижимость, потребуй, чтобы кратчайшая стоимость каждой достижимой вершины помещалась в тип."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <algorithm>\n#include <cstddef>\n#include <cstdint>\n#include <functional>\n#include <iostream>\n#include <limits>\n#include <optional>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing Cost = std::uint64_t;\nstruct Edge { std::size_t to; Cost weight; };\nusing Graph = std::vector<std::vector<Edge>>;\nstruct Paths {\n    std::vector<std::optional<Cost>> distance;\n    std::vector<std::optional<std::size_t>> parent;\n};\n\nPaths shortest(const Graph& graph, std::size_t start) {\n    using Item = std::pair<Cost, std::size_t>;\n    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> pending;\n    Paths result{std::vector<std::optional<Cost>>(graph.size()),\n                 std::vector<std::optional<std::size_t>>(graph.size())};\n    result.distance[start] = 0;\n    pending.emplace(0, start);\n    while (!pending.empty()) {\n        const auto [cost, current] = pending.top();\n        pending.pop();\n        if (result.distance[current] != cost) continue;\n        for (const auto edge : graph[current]) {\n            if (edge.weight > std::numeric_limits<Cost>::max() - cost) continue;\n            const auto candidate = cost + edge.weight;\n            auto& currentBest = result.distance[edge.to];\n            if (currentBest && *currentBest <= candidate) continue;\n            currentBest = candidate;\n            result.parent[edge.to] = current;\n            pending.emplace(candidate, edge.to);\n        }\n    }\n    return result;\n}\n\nstd::vector<std::size_t> restore(const Paths& paths, std::size_t target) {\n    if (!paths.distance[target]) return {};\n    std::vector<std::size_t> route;\n    for (std::optional<std::size_t> vertex = target; vertex; vertex = paths.parent[*vertex])\n        route.push_back(*vertex);\n    std::reverse(route.begin(), route.end());\n    return route;\n}\n\nint main() {\n    const Graph graph{{{2, 7}, {1, 2}}, {{2, 1}, {3, 6}, {4, 12}},\n                      {{3, 2}}, {{4, 3}}, {}, {}};\n    const auto paths = shortest(graph, 0);\n    const auto route = restore(paths, 4);\n    const auto limit = std::numeric_limits<Cost>::max();\n    const auto wide = shortest(Graph{{{1, limit}}, {{2, 1}, {3, 0}}, {}, {}}, 0);\n    if (paths.distance[4] != 8 || paths.distance[5] ||\n        route != std::vector<std::size_t>{0, 1, 2, 3, 4} ||\n        !restore(paths, 5).empty() || wide.distance[1] != limit ||\n        wide.distance[2] || wide.distance[3] != limit) return 1;\n    constexpr char names[] = {'S', 'B', 'A', 'C', 'D', 'E'};\n    std::cout << \"cost: \" << paths.distance[4].value() << '\\n';\n    std::cout << \"route:\";\n    for (const auto vertex : route) std::cout << ' ' << names[vertex];\n    std::cout << \"\\nE reachable: \" << paths.distance[5].has_value() << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "restore принимает корректный результат shortest и допустимый индекс target. Предок меняется только при строгом улучшении, поэтому равные цены не пересобирают уже найденный маршрут. Восстановление идёт от цели к источнику, затем список разворачивается. С ленивой кучей возможны O(E) вставок и извлечений, поэтому верхняя граница времени O(V + E log(E + 1)) и дополнительной памяти O(V+E)."
+        },
+        {
+          "type": "table",
+          "caption": "Как выбрать алгоритм по весам",
+          "columns": ["Условие", "Выбор и результат"],
+          "rows": [
+            ["Все веса равны 1", "BFS. Стоимость равна числу рёбер."],
+            ["Веса неотрицательны", "Дейкстра. Используй минимум текущей стоимости, в том числе при нулевых весах."],
+            ["Возможны отрицательные веса", "Например, Беллман–Форд. Если отрицательный цикл достижим из источника, для любой цели, достижимой из этого цикла, конечного кратчайшего расстояния нет: цикл можно проходить снова и снова, уменьшая стоимость."]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Улучши маршрут и проверь границу применимости",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "После существующего ребра B→D веса 12 добавь в список соседей B второе ребро B→D веса 4. Выпиши новые оценки C и D, восстанови путь до D и укажи, какие записи после улучшений теперь устаревают. Затем рассмотри отдельный граф S→X веса 2, S→Y веса 5, Y→X веса −10. Как ранняя остановка на X дала бы неверный ответ?"
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Ребро B→D даст стоимость d[B] + 4. Для графа с отрицательным весом сравни раннюю цену X с ценой маршрута через Y."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Оценка C остаётся 5, D улучшается до 6, путь S→B→D. Старые оценки A=7, C=8 и D=14 устаревают. Во втором графе X был бы извлечён со стоимостью 2, но путь S→Y→X имеет стоимость −5. Предусловие о весах необходимо для безопасной остановки."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "alg-bfs-dfs",
+            "cpp-priority-queue",
+            "alg-complexity"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Исходная статья Э. Дейкстры о двух задачах на графах",
+              "url": "https://www.cs.cornell.edu/courses/JavaAndDS/shortestPath/1959dijkstra.pdf"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
