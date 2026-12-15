@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-cpp-depth-review-1",
+  "release": "r2-cpp-associative-depth-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
