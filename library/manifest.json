@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-list-ownership-review-1",
+  "release": "r2-composition-copy-swap-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -49,6 +49,8 @@
     "alg-recursion": "Рекурсия: базовый случай, уменьшение задачи и возврат",
     "alg-trees": "Деревья и BST: обход, поиск, вставка и удаление",
     "alg-linked-list": "Связный список: переназначение связей, удаление и разворот",
-    "cpp-rule-of-five": "Правило нуля, трёх и пяти: специальные функции и владение"
+    "cpp-rule-of-five": "Правило нуля, трёх и пяти: специальные функции и владение",
+    "cpp-composition": "Композиция в C++: объекты внутри класса и vector<Object>",
+    "cpp-copy-swap": "Copy-and-swap: присваивание с подготовкой и обменом"
   }
 }
