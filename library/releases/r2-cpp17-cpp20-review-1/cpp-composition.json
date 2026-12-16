@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-cpp17-cpp20-review-1",
+  "topicId": "cpp-composition",
+  "sections": [
+    {
+      "id": "parts",
+      "title": "Контейнер владеет объектами, класс определяет допустимое состояние",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Представь план чтения. У него есть несколько записей Entry, а каждая запись содержит идентификатор, название и отметку о завершении. Plan состоит из vector<Entry>. Это отношение «имеет», тогда как наследование здесь ошибочно представляло бы Plan разновидностью Entry. Вектор управляет временем жизни элементов, а Plan добавляет смысл: идентификатор непустой и уникальный, а изменение статуса обращается к записи по идентификатору."
+        },
+        {
+          "type": "text",
+          "text": "Приватный vector<Entry> оставляет операции изменения у Plan. Иначе внешний код мог бы вставить дубликат напрямую. Порядок инициализации полей следует их объявлениям в классе. При уничтожении плана вектор уничтожает все оставшиеся Entry. При удалении записи из середины вектор может присвоить новые значения в прежние ячейки и уничтожить последний элемент. Если Plan копируется, vector копирует свои Entry, а строковые поля и флаги получают самостоятельные значения. Члены уже обеспечивают управление ресурсами, поэтому отдельные деструктор и копирующий конструктор не требуются."
+        },
+        {
+          "type": "text",
+          "text": "Поля уничтожаются в обратном порядке объявления. Если обычный неделегирующий конструктор завершается исключением, уничтожаются только уже полностью построенные поля, тоже в обратном порядке. Деструктор самого недостроенного объекта не вызывается. Поэтому держи ресурс в RAII-поле с момента получения: оно освободит его даже тогда, когда конструктор составного объекта не дойдёт до конца."
+        },
+        {
+          "type": "table",
+          "caption": "Небольшой сценарий",
+          "columns": [
+            "Действие",
+            "Что происходит внутри",
+            "Что видит вызывающий код"
+          ],
+          "rows": [
+            [
+              "Добавление A",
+              "Вектор создаёт Entry со статусом false после проверки ID.",
+              "План содержит A."
+            ],
+            [
+              "Копирование плана",
+              "Создаётся отдельный вектор с копией Entry.",
+              "Изменения копии не меняют исходный статус."
+            ],
+            [
+              "Добавление B",
+              "Вектор может перевыделить буфер и переместить элементы.",
+              "Старые адреса могут стать недействительны; ID можно искать заново."
+            ],
+            [
+              "Удаление A",
+              "Запись исчезает, последующие значения сдвигаются. Ссылки с позиции удаления недействительны.",
+              "Поиск A не возвращает запись. Сохранённая копия Entry всё ещё существует."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Индекс задаёт позицию в текущей последовательности и может поменяться после удаления. Устойчивый в рамках этого плана идентификатор задаёт саму запись. Если возвращать Entry по значению, клиент получает снимок без риска висячей ссылки после изменения вектора. Если копия дорогая, можно дать короткое заимствование с документированным временем жизни или выполнять работу внутри метода плана."
+        }
+      ]
+    },
+    {
+      "id": "example",
+      "title": "Проверь инвариант и независимость копии",
+      "blocks": [
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <algorithm>\n#include <iostream>\n#include <optional>\n#include <string>\n#include <string_view>\n#include <utility>\n#include <vector>\n\nstruct Entry {\n    std::string id;\n    std::string title;\n    bool done = false;\n};\n\nclass Plan {\n    std::vector<Entry> entries;\n\npublic:\n    bool add(std::string id, std::string title) {\n        if (id.empty() || find(id)) return false;\n        entries.push_back({std::move(id), std::move(title), false});\n        return true;\n    }\n\n    std::optional<Entry> find(std::string_view id) const {\n        const auto it = std::find_if(entries.begin(), entries.end(),\n                                     [id](const Entry& entry) { return entry.id == id; });\n        if (it == entries.end()) return std::nullopt;\n        return *it;\n    }\n\n    bool finish(std::string_view id) {\n        const auto it = std::find_if(entries.begin(), entries.end(),\n                                     [id](const Entry& entry) { return entry.id == id; });\n        if (it == entries.end()) return false;\n        it->done = true;\n        return true;\n    }\n\n    bool remove(std::string_view id) {\n        const auto it = std::find_if(entries.begin(), entries.end(),\n                                     [id](const Entry& entry) { return entry.id == id; });\n        if (it == entries.end()) return false;\n        entries.erase(it);\n        return true;\n    }\n};\n\nint main() {\n    Plan plan;\n    const auto added = plan.add(\"A\", \"Vectors\");\n    const auto duplicate = plan.add(\"A\", \"Duplicate\");\n    const auto noId = plan.add(\"\", \"Invalid\");\n    const auto snapshot = plan.find(\"A\");\n    if (!added || duplicate || noId || !snapshot || snapshot->done) return 1;\n    Plan copy = plan;\n    const auto finished = copy.finish(\"A\");\n    const auto second = plan.add(\"B\", \"Ownership\");\n    const auto removed = plan.remove(\"A\");\n    const auto marked = copy.find(\"A\");\n    if (!finished || !second || !removed || plan.find(\"A\") || !marked || !marked->done ||\n        snapshot->done || !plan.find(\"B\") || copy.find(\"B\")) return 1;\n    std::cout << \"A in original: \" << plan.find(\"A\").has_value() << '\\n';\n    std::cout << \"A in copy done: \" << marked->done << '\\n';\n    std::cout << \"saved snapshot done: \" << snapshot->done << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Поиск по ID просматривает до n записей. Удаление в середине добавляет сдвиг хвоста. add тоже ищет дубликат линейно, даже если само добавление в конец обычно амортизированно постоянное. В этом учебном варианте find копирует найденную запись и при проверке дубликата; в коде с дорогими строками проверка наличия может использовать внутренний поиск без копирования. Если нужен другой порядок, стабильные позиции или быстрый индекс, это отдельное решение о хранении."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Спроектируй переименование по идентификатору",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Добавь метод rename(id, title). Если запись не найдена или новое название пустое, верни false без изменений. Проверь, что после копирования плана переименование в копии оставляет исходное название прежним. Затем представь, что find возвращал const Entry* вместо optional<Entry>: какой шаг текущего теста делал бы сохранённый результат небезопасным?"
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Меняй только title найденного Entry. Проверь отсутствующий ID до записи. Сырой указатель зависел бы от времени жизни элемента в исходном векторе."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Сначала проверка названия и поиск, затем запись в поле найденного Entry. В нашем тесте добавление B могло бы перевыделить буфер, а удаление A точно сделало бы указатель на A недействительным. Снимок по значению продолжает существовать."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-vector-basics",
+            "cpp-rule-of-five",
+            "cpp-copy-swap"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Принятая глава Roadmap · размер и ёмкость vector",
+              "url": "https://kayyooo23.github.io/quant-roadmap/#library/cpp-vector-basics"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · инициализация подобъектов",
+              "url": "https://eel.is/c++draft/class.base.init"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

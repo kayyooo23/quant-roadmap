@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-variadic-sfinae-review-1",
+  "release": "r2-cpp17-cpp20-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -61,6 +61,8 @@
     "cpp-templates": "Шаблоны функций и классов: параметры, вывод и инстанцирование",
     "cpp-template-spec": "Специализация шаблонов: полная, частичная и перегрузки",
     "cpp-variadic": "Variadic templates: пакеты, раскрытие и свёртки",
-    "cpp-sfinae": "Type traits и SFINAE: проверка типа и выбор перегрузки"
+    "cpp-sfinae": "Type traits и SFINAE: проверка типа и выбор перегрузки",
+    "cpp-std17": "C++17: альтернативы, отсутствие результата и if constexpr",
+    "cpp-std20": "C++20: concepts, ranges, span и сравнение"
   }
 }
