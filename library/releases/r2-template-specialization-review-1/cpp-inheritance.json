@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-template-specialization-review-1",
+  "topicId": "cpp-inheritance",
+  "sections": [
+    {
+      "id": "substitution",
+      "title": "Когда объект может работать через базовый контракт",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе о классах Stock защищает собственный инвариант. Наследование добавляет другой вопрос: можно ли подставить производный объект всюду, где программа ожидает базовый контракт? Пусть Step описывает шаг плана: у него есть имя и способ сообщить стоимость. Для Fixed стоимость задана заранее, а Measured выбирает тариф по числу наблюдений. Вызывающему коду достаточно const Step&. Отношение «шаг плана использует калькулятор» можно выразить полем: калькулятор сам не является шагом."
+        },
+        {
+          "type": "text",
+          "text": "Публичное наследование допускает преобразование ссылки или указателя на производный тип к доступному однозначному базовому подобъекту. При таком преобразовании нового объекта не создаётся. Производный конструктор инициализирует базовый подобъект раньше собственных полей. Закрытые поля базы остаются закрыты, а производный класс может использовать её открытые и подходящие protected-операции. Сохранить состояние базы проще через методы, которые сами проверяют её инвариант."
+        },
+        {
+          "type": "table",
+          "caption": "Из каких частей состоит контракт Step",
+          "columns": [
+            "Действие",
+            "Что известно базовому типу",
+            "Что задаёт производный"
+          ],
+          "rows": [
+            [
+              "Создание Fixed",
+              "Step хранит имя.",
+              "Fixed хранит свою фиксированную стоимость."
+            ],
+            [
+              "Преобразование к const Step&",
+              "Имя и cost() доступны.",
+              "Ссылка всё ещё относится к подобъекту внутри Fixed."
+            ],
+            [
+              "Вызов cost()",
+              "Сигнатура объявлена virtual.",
+              "Выполняется переопределение Fixed::cost."
+            ],
+            [
+              "Удаление через unique_ptr<Step>",
+              "У Step виртуальный деструктор.",
+              "Сначала уничтожается производная часть, затем база."
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "override",
+      "title": "Проверь переопределение компилятором и сохрани владение",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В Step объявление cost() = 0 делает виртуальную функцию чистой, а Step — абстрактным классом. Step можно использовать как тип ссылки, указателя и базы. override требует, чтобы функция действительно переопределяла виртуальную базовую функцию. Если забыть const у реализации cost, компилятор остановит сборку вместо случайного объявления другой функции. final на отдельном виртуальном методе запрещает дальнейшее переопределение, а final на классе запрещает дальнейшее наследование."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <memory>\n#include <string>\n#include <string_view>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\nclass Step {\n    std::string id;\nprotected:\n    explicit Step(std::string name) : id(std::move(name)) {}\npublic:\n    virtual ~Step() = default;\n    std::string_view name() const noexcept { return id; }\n    virtual int cost() const noexcept = 0;\n};\n\nclass Fixed final : public Step {\n    int amount;\npublic:\n    Fixed(std::string name, int fixed) : Step(std::move(name)), amount(fixed) {}\n    int cost() const noexcept override { return amount; }\n};\n\nclass Measured final : public Step {\n    int observations;\n    int& destructions;\npublic:\n    Measured(std::string name, int count, int& log)\n        : Step(std::move(name)), observations(count), destructions(log) {}\n    ~Measured() override { ++destructions; }\n    int cost() const noexcept override { return observations < 3 ? 5 : 7; }\n};\n\nstatic_assert(std::is_abstract_v<Step>);\nstatic_assert(std::has_virtual_destructor_v<Step>);\n\nint main() {\n    int destructions = 0;\n    {\n        std::vector<std::unique_ptr<Step>> plan;\n        plan.push_back(std::make_unique<Fixed>(\"fixed\", 3));\n        plan.push_back(std::make_unique<Measured>(\"measured\", 4, destructions));\n        for (const auto& owner : plan) {\n            const Step& step = *owner;\n            std::cout << step.name() << \": \" << step.cost() << '\\n';\n        }\n        if (plan[0]->cost() != 3 || plan[1]->cost() != 7 || destructions != 0) return 1;\n    }\n    if (destructions != 1) return 1;\n    std::cout << \"measured destroyed: \" << destructions << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Вектор владеет указателями, а каждый указатель владеет одним объектом. Счётчик destructions живёт дольше вектора и служит только проверкой деструктора. Для такого обычного удаления производного объекта через базовый указатель базовый деструктор должен быть открытым и виртуальным. Если удаление через базовый интерфейс не предусмотрено, один из вариантов дизайна — защищённый невиртуальный деструктор, который запрещает такую операцию внешнему коду."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Добавь реализацию и проверь сигнатуру",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Добавь ZeroStep с именем и постоянной стоимостью 0. Помести его в тот же вектор и предскажи вывод. Затем в черновике убери const у ZeroStep::cost, сохранив override. На каком этапе станет понятна ошибка?"
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Сравни сигнатуру с pure virtual методом Step, включая const и noexcept. Создавай ZeroStep через make_unique и передавай владельца в вектор."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "С корректной сигнатурой вызов через Step напечатает имя и 0. Без const функция не переопределяет Step::cost; override заставляет компилятор сообщить об этом. Исправь сигнатуру, чтобы класс снова удовлетворял базовому контракту."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-classes",
+            "cpp-composition",
+            "cpp-ctor-dtor",
+            "cpp-vtable"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · базовые и производные классы",
+              "url": "https://eel.is/c++draft/class.derived"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · абстрактные классы",
+              "url": "https://eel.is/c++draft/class.abstract"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
