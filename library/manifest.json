@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-composition-copy-swap-review-1",
+  "release": "r2-classes-lifetime-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -51,6 +51,8 @@
     "alg-linked-list": "Связный список: переназначение связей, удаление и разворот",
     "cpp-rule-of-five": "Правило нуля, трёх и пяти: специальные функции и владение",
     "cpp-composition": "Композиция в C++: объекты внутри класса и vector<Object>",
-    "cpp-copy-swap": "Copy-and-swap: присваивание с подготовкой и обменом"
+    "cpp-copy-swap": "Copy-and-swap: присваивание с подготовкой и обменом",
+    "cpp-classes": "Классы и инкапсуляция: public, private и инварианты",
+    "cpp-ctor-dtor": "Конструкторы и деструкторы: порядок работы и исключения"
   }
 }
