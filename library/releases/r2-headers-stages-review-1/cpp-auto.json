@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-headers-stages-review-1",
+  "topicId": "cpp-auto",
+  "sections": [
+    {
+      "id": "value",
+      "title": "auto выводит конкретный тип на этапе компиляции",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "auto сообщает, что тип определяет инициализатор. Для auto count = 12; тип count — int, для auto fraction = 1.5; — double. После объявления у переменной остаётся один конкретный тип. Присваивание double в count преобразует значение к int, а не превращает переменную в double. Это особенно важно в местах, где смена типа выражения меняет поведение, например при делении целых."
+        },
+        {
+          "type": "text",
+          "text": "auto удобно для результатов с длинным именем, например для итератора контейнера. Когда единица измерения или выбранный диапазон существенны, прояви их через имя переменной, тип интерфейса или явный выбор литерала. auto сохраняет выводимый тип выражения; намерение разработчика он не угадывает."
+        }
+      ]
+    },
+    {
+      "id": "qualifiers",
+      "title": "Разница между auto, auto& и const auto&",
+      "blocks": [
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <type_traits>\n#include <vector>\n\nint main() {\n    const int limit = 5;\n    auto copy = limit;\n    const auto& view = limit;\n    static_assert(std::is_same_v<decltype(copy), int>);\n    static_assert(std::is_same_v<decltype(view), const int&>);\n\n    std::vector<int> values{3, 5};\n    auto value = values[0];\n    auto& alias = values[1];\n    value = 8;\n    alias = 9;\n    std::cout << value << ' ' << values[0] << ' ' << values[1] << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "auto copy отбрасывает верхнеуровневый const при выводе по значению. auto& alias сохраняет связь с исходным элементом, поэтому присваивание меняет vector. const auto& выражает чтение через ссылку. В диапазонном цикле for (auto item : values) item — значение, а for (auto& item : values) даёт доступ к изменяемому int внутри вектора."
+        },
+        {
+          "type": "question",
+          "prompt": "Какого типа auto reader = ptr;, если ptr имеет тип const int* const?",
+          "answer": "Снимется только верхний const переменной-указателя. Тип reader будет const int*. Переназначить reader можно, изменить int по этому пути нельзя."
+        }
+      ]
+    },
+    {
+      "id": "braces",
+      "title": "Фигурные скобки и прокси требуют внимания",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В C++20 auto one{1}; выводит int. auto list = {1, 2}; выводит std::initializer_list<int>. Список с разными типами, например {1, 2.0}, не даёт такого единого выводимого типа без дополнительных указаний."
+        },
+        {
+          "type": "text",
+          "text": "Копия значения элемента обычно является самим значением, но тип выражения может быть прокси. Например, у vector<bool> индексирование изменяемого контейнера возвращает представление ссылки на бит. auto flag = bits[0]; может сохранить это представление вместо bool. Если необходим независимый флаг, напиши bool flag = bits[0]; и тем самым явно потребуй преобразование. Для диагностики типа в тесте используй static_assert и std::is_same_v."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Измени данные и создай независимый снимок",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Создай vector<int>{10, 20}. Сохрани первый элемент в auto value, второй в auto& ref, затем увеличь оба на 5. Повтори для чтения через const auto& и попробуй изменить его в отдельном проверочном фрагменте. Наконец напиши цикл, который увеличивает каждый элемент исходного вектора на единицу."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "После присваиваний вектор станет {10, 25}; value равен 15. Для изменяющего цикла используй auto&. Через const auto& запись запрещена, хотя изменение через другой доступ к этому же вектору возможно."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-references",
+            "cpp-const",
+            "cpp-vector-basics",
+            "cpp-lambdas"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · auto и вывод типа",
+              "url": "https://eel.is/c++draft/dcl.spec.auto"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · vector<bool>",
+              "url": "https://eel.is/c++draft/vector.bool"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
