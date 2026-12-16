@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-template-specialization-review-1",
+  "release": "r2-variadic-sfinae-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -59,6 +59,8 @@
     "cpp-multi-inherit": "Множественное наследование: интерфейсы, неоднозначность и ромб",
     "cpp-crtp": "CRTP: статический полиморфизм через базовый шаблон",
     "cpp-templates": "Шаблоны функций и классов: параметры, вывод и инстанцирование",
-    "cpp-template-spec": "Специализация шаблонов: полная, частичная и перегрузки"
+    "cpp-template-spec": "Специализация шаблонов: полная, частичная и перегрузки",
+    "cpp-variadic": "Variadic templates: пакеты, раскрытие и свёртки",
+    "cpp-sfinae": "Type traits и SFINAE: проверка типа и выбор перегрузки"
   }
 }

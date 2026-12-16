@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-variadic-sfinae-review-1",
+  "topicId": "alg-bits",
+  "sections": [
+    {
+      "id": "xor-cancellation",
+      "title": "Как XOR убирает пары и когда это перестаёт работать",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В сохранённой задаче Single Number каждое значение встречается дважды, кроме одного. У XOR есть a ^ a = 0 и a ^ 0 = a, порядок объединения можно менять. Поэтому последовательное накопление убирает пары независимо от того, рядом ли они. Для [6, 3, 6, 5, 5] итог 3. После любого префикса аккумулятор равен XOR значений, встретившихся в этом префиксе нечётное число раз."
+        },
+        {
+          "type": "table",
+          "caption": "Трассировка [6, 3, 6, 5, 5]",
+          "columns": [
+            "Прочитано",
+            "Аккумулятор до",
+            "Аккумулятор после"
+          ],
+          "rows": [
+            [
+              "6",
+              "0",
+              "6"
+            ],
+            [
+              "3",
+              "6",
+              "5"
+            ],
+            [
+              "6",
+              "5",
+              "3"
+            ],
+            [
+              "5",
+              "3",
+              "6"
+            ],
+            [
+              "5",
+              "6",
+              "3"
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Если одиночных значений два, общий XOR равен a ^ b и не раскрывает пару сам по себе. Можно найти любой установленный бит в a ^ b. В этом разряде a и b различаются, а одинаковые элементы всегда попадают в одну группу. Разбей вход по выбранному биту и снова накопи XOR внутри каждой группы. При n значениях это два линейных прохода и O(1) дополнительной памяти."
+        },
+        {
+          "type": "text",
+          "text": "Для [6, 3, 6, 9] общий XOR равен 3 ^ 9 = 10, то есть 1010. Младший установленный разряд — бит 1. В группе с битом 1 оказываются 6, 3, 6, в другой — 9. Результаты групп — 3 и 9. Проверка нулевого XOR позволяет избежать сдвига на всю ширину. Она сама по себе не доказывает, что вход соответствует условию о парах."
+        }
+      ]
+    },
+    {
+      "id": "set-bits",
+      "title": "Что исчезает при x & (x − 1)",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "У ненулевого беззнакового x операция x − 1 превращает младшую установленную единицу в ноль и делает все биты под ней единицами. Биты выше сохраняются. AND с исходным x стирает эту одну единицу, а остальные установленные биты оставляет. Например: 101100 → 101000 → 100000 → 000000. Число шагов равно числу установленных битов. Для подсчёта у беззнакового типа также доступен std::popcount в C++20."
+        },
+        {
+          "type": "text",
+          "text": "Степень двойки имеет ровно один установленный бит. Проверка x != 0 && (x & (x − 1)) == 0 исключает ноль. Для нулевого x условие прекращает вычисление до правой части. Для фиксированного 32-битного слова цикл подсчёта делает не больше 32 шагов, а при сравнении разных ширин видно, что число итераций зависит от числа единиц."
+        },
+        {
+          "type": "text",
+          "text": "Предусловие splitSingles: ровно два различных значения встречаются один раз каждое, все остальные значения встречаются ровно дважды. При таком входе combined ненулевой. Ненулевой combined не проверяет предусловие, а optional здесь только позволяет вернуть пустой результат при нулевом combined. Функция не валидирует произвольные наборы. std::uint32_t используется на платформах, где предоставлен точный беззнаковый 32-битный тип."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <bit>\n#include <cstdint>\n#include <iostream>\n#include <limits>\n#include <optional>\n#include <utility>\n#include <vector>\n\nusing Word = std::uint32_t;\n\nWord xorAll(const std::vector<Word>& values) {\n    Word total = 0;\n    for (const Word value : values) total ^= value;\n    return total;\n}\n\nstd::optional<std::pair<Word, Word>> splitSingles(const std::vector<Word>& values) {\n    const Word combined = xorAll(values);\n    if (combined == 0) return std::nullopt;\n    const Word mask = Word{1} << std::countr_zero(combined);\n    Word zero = 0;\n    Word one = 0;\n    for (const Word value : values) {\n        if ((value & mask) != 0) one ^= value;\n        else zero ^= value;\n    }\n    return std::pair{zero, one};\n}\n\nint countOnes(Word x) {\n    int count = 0;\n    while (x != 0) {\n        x &= x - Word{1};\n        ++count;\n    }\n    return count;\n}\n\nbool powerOfTwo(Word x) {\n    return x != 0 && (x & (x - Word{1})) == 0;\n}\n\nint main() {\n    const auto single = xorAll({6, 3, 6, 5, 5});\n    const auto pair = splitSingles({6, 3, 6, 9});\n    const auto zeroXor = splitSingles({6, 6});\n    const auto topBit = Word{1} << (std::numeric_limits<Word>::digits - 1);\n    const auto widePair = splitSingles({0, topBit});\n    if (single != 3 || pair != std::pair<Word, Word>{9, 3} || zeroXor ||\n        widePair != std::pair<Word, Word>{0, topBit} ||\n        countOnes(0) != 0 || countOnes(0b101100) != std::popcount(Word{0b101100}) ||\n        powerOfTwo(0) || !powerOfTwo(topBit) || powerOfTwo(12)) return 1;\n    std::cout << \"single: \" << single << '\\n';\n    std::cout << \"groups: \" << pair->first << ' ' << pair->second << '\\n';\n    std::cout << \"ones: \" << countOnes(0b101100) << '\\n';\n    std::cout << \"power of two: \" << powerOfTwo(16) << ' ' << powerOfTwo(12) << '\\n';\n}"
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Раздели два одиночных значения",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В [12, 4, 7, 12, 3, 3] найди два одиночных числа через общий XOR и один установленный бит. Затем выпиши последовательность применения x & (x − 1) к одному из найденных чисел и объясни, что будет с задачей, если добавить ещё одно одиночное число."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Пары 12 и 3 сократятся в общем XOR. Посмотри на младшую позицию, где двоичные записи 4 и 7 различаются."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "4 ^ 7 = 3, младший установленный бит — 0. Группы дают 4 и 7. Для 7 получаем 111 → 110 → 100 → 000. С третьим одиночным значением две группы больше не гарантируют по одному одиночному значению в каждой."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-bitwise",
+            "alg-complexity",
+            "alg-hash"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Сохранённое решение 136 · Single Number",
+              "url": "https://github.com/kayyooo23/cpp-practice/blob/3e35b7dc6776cef3be9d98d1cee8fc352c395a82/leetcode/arrays_and_hashing/136_single_number.cpp"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · подсчёт битов",
+              "url": "https://eel.is/c++draft/bit.count"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
