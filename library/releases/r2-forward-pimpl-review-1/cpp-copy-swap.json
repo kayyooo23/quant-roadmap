@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-forward-pimpl-review-1",
+  "topicId": "cpp-copy-swap",
+  "sections": [
+    {
+      "id": "prepare-commit",
+      "title": "Как отделить операцию, способную бросить, от изменения назначения",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Продолжим принятый Buffer, где копирующее присваивание сначала строит replacement, а затем обменивает поля. Это copy-and-swap. Если класс держит сразу несколько частей состояния, нельзя менять первую и надеяться, что копирование второй обязательно завершится. Сначала собери полное новое состояние во временном объекте. Затем обменяй старое и новое целиком по контракту операции."
+        },
+        {
+          "type": "table",
+          "caption": "У назначения ревизия 1, у источника ревизия 2",
+          "columns": [
+            "Шаг",
+            "Назначение",
+            "Замена",
+            "Что произойдёт при исключении"
+          ],
+          "rows": [
+            [
+              "Копирование правого операнда",
+              "Ревизия 1 и прежние данные.",
+              "Строится ревизия 2 с отдельным набором элементов.",
+              "Назначение не менялось."
+            ],
+            [
+              "Обмен всех полей",
+              "Ревизия 2 и новые данные.",
+              "Ревизия 1 и старые данные назначения.",
+              "Для этого решения операция swap должна быть noexcept."
+            ],
+            [
+              "Выход временного объекта",
+              "Остаётся ревизия 2.",
+              "Деструктор освобождает старое состояние.",
+              "Владеющие члены уничтожаются обычным способом."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "В варианте operator=(Report replacement) параметр строится до входа в тело. При правой части lvalue он копируется, при передаче перемещаемого объекта может быть перемещён. noexcept на теле присваивания описывает его собственную работу, но выражение x = y всё ещё может бросить при построении параметра из y. Гарантия неизменного назначения при неудачной подготовке не превращает вызов в операцию без исключений. Если swap может бросить между обменами полей, описанная сильная гарантия не следует."
+        }
+      ]
+    },
+    {
+      "id": "failure",
+      "title": "Проверь неизменность назначения при исключении",
+      "blocks": [
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n\nstruct Sample {\n    static inline bool fail = false;\n    int number;\n    explicit Sample(int value) : number(value) {}\n    Sample(const Sample& other) : number(other.number) {\n        if (fail) throw std::runtime_error(\"controlled copy failure\");\n    }\n};\n\nclass Report {\n    int revision;\n    std::vector<Sample> samples;\n\n    void swap(Report& other) noexcept {\n        std::swap(revision, other.revision);\n        samples.swap(other.samples);\n    }\n\npublic:\n    Report(int version, int number) : revision(version) { samples.emplace_back(number); }\n    Report(const Report&) = default;\n    Report(Report&&) noexcept = default;\n    Report& operator=(Report replacement) noexcept {\n        swap(replacement);\n        return *this;\n    }\n    int version() const noexcept { return revision; }\n    int first() const { return samples.at(0).number; }\n};\n\nint main() {\n    Report destination(1, 10);\n    Report source(2, 20);\n    Sample::fail = true;\n    bool caught = false;\n    try {\n        destination = source;\n    } catch (const std::runtime_error&) {\n        caught = true;\n    }\n    Sample::fail = false;\n    if (!caught || destination.version() != 1 || destination.first() != 10 ||\n        source.version() != 2 || source.first() != 20) return 1;\n    std::cout << \"after failure: \" << destination.version() << ' ' << destination.first() << '\\n';\n    destination = source;\n    const auto& alias = destination;\n    destination = alias;\n    if (destination.version() != 2 || destination.first() != 20) return 1;\n    std::cout << \"after copy: \" << destination.version() << ' ' << destination.first() << '\\n';\n    destination = Report(3, 30);\n    if (destination.version() != 3 || destination.first() != 30) return 1;\n    std::cout << \"after temporary: \" << destination.version() << ' ' << destination.first() << '\\n';\n    destination = std::move(source);\n    if (destination.version() != 2 || destination.first() != 20) return 1;\n    std::cout << \"after named move: \" << destination.version() << ' ' << destination.first() << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "После перемещения именованного Report его vector остаётся в допустимом состоянии, но контракт не обещает размер и наличие Sample. first() вызывает at(0) и может бросить std::out_of_range, если элемента нет. После destination = std::move(source) проверяем данные назначения; source можно уничтожить или присвоить ему новое состояние."
+        },
+        {
+          "type": "text",
+          "text": "В учебном типе обмен вектора со стандартным аллокатором меняет хранилища без копирования Sample. Пиковая память при копирующем присваивании включает и старое назначение, и новую копию до выхода replacement. Присваивание самому себе работает, но сначала готовит лишнюю копию и она тоже может бросить. Если нужно переиспользовать ёмкость, оптимизировать горячий путь или поля уже полностью выражают желаемую семантику, сравни copy-and-swap с отдельными операциями и правилом нуля."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Переставь этапы и поймай частичное обновление",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Представь альтернативное присваивание: сначала присвоить revision из источника, затем скопировать samples. Предскажи состояние после исключения при первой копии Sample. Как сделать тест исходной программы чувствительным к частичному обновлению?"
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Проверяй и ревизию, и данные. Сам факт обработки исключения не доказывает, что назначение осталось прежним."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Ревизия могла стать 2 ещё до исключения. Даже если данные сохранили 10, состояние уже неоднородно и проверка revision поймает ошибку. В copy-and-swap изменения назначения начинаются только после успешной подготовки replacement."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-rule-of-five",
+            "cpp-exceptions",
+            "cpp-composition"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Принятая глава Roadmap · присваивание Buffer",
+              "url": "https://kayyooo23.github.io/quant-roadmap/#library/cpp-rule-of-five/buffer"
+            },
+            {
+              "label": "C++ Core Guidelines · C.83, обмен для типов-значений",
+              "url": "https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#Rc-swap"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · присваивание",
+              "url": "https://eel.is/c++draft/class.copy.assign"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

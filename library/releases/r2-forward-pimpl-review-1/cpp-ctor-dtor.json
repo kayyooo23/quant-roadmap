@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-forward-pimpl-review-1",
+  "topicId": "cpp-ctor-dtor",
+  "sections": [
+    {
+      "id": "construction",
+      "title": "Поля начинают жить до тела конструктора",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Объект может держать несколько RAII-полей. Пусть Bundle объявляет Part first, затем Part second. Инициализаторы задают аргументы, но порядок задают объявления полей: сначала first, затем second, затем тело конструктора Bundle. Присваивание полю в теле происходило бы уже после его инициализации. Ссылочные и const-поля требуют корректной инициализации, например в списке инициализации."
+        },
+        {
+          "type": "table",
+          "caption": "События для двух RAII-полей",
+          "columns": [
+            "Сценарий",
+            "Что успело построиться",
+            "Что уничтожается"
+          ],
+          "rows": [
+            [
+              "Нормальный выход из блока",
+              "first, second, затем выполнено тело Bundle.",
+              "Тело ~Bundle(), затем second, затем first."
+            ],
+            [
+              "Исключение при построении second",
+              "first полностью построен. second не завершил конструктор.",
+              "Уничтожается first. ~second и ~Bundle не вызываются."
+            ],
+            [
+              "Исключение в теле конструктора Bundle",
+              "Оба поля построены. Сам Bundle не закончил конструирование.",
+              "Уничтожаются second и first. ~Bundle не вызывается."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Это обычный неделегирующий конструктор. У подобъекта, который сам не достроился, уже построенные подобъекты всё равно освобождаются по тому же правилу. RAII защищает ресурс, который уже передан полностью построенному владельцу. Если получить ресурс вручную и отложить его передачу, исключение между этими шагами может оставить ресурс без владельца."
+        }
+      ]
+    },
+    {
+      "id": "trace",
+      "title": "Проследи три пути завершения",
+      "blocks": [
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <array>\n#include <cstddef>\n#include <initializer_list>\n#include <iostream>\n#include <stdexcept>\n#include <string_view>\n\nstruct Trace {\n    std::array<std::string_view, 8> lines{};\n    std::size_t count = 0;\n    void note(std::string_view event) noexcept {\n        if (count < lines.size()) lines[count++] = event;\n    }\n    bool matches(std::initializer_list<std::string_view> expected) const {\n        if (count != expected.size()) return false;\n        std::size_t i = 0;\n        for (const auto event : expected)\n            if (lines[i++] != event) return false;\n        return true;\n    }\n    void print(std::string_view label) const {\n        std::cout << label;\n        for (std::size_t i = 0; i < count; ++i) std::cout << \" | \" << lines[i];\n        std::cout << '\\n';\n    }\n};\n\nenum class Fail { none, second, body };\n\nstruct Part {\n    Trace& trace;\n    std::string_view destruction;\n    Part(Trace& log, std::string_view creation, std::string_view cleanup, bool fail)\n        : trace(log), destruction(cleanup) {\n        trace.note(creation);\n        if (fail) throw std::runtime_error(\"part\");\n    }\n    ~Part() { trace.note(destruction); }\n};\n\nstruct Bundle {\n    Trace& trace;\n    Part first;\n    Part second;\n    Bundle(Trace& log, Fail fail)\n        : trace(log), first(log, \"first\", \"~first\", false),\n          second(log, \"second\", \"~second\", fail == Fail::second) {\n        trace.note(\"body\");\n        if (fail == Fail::body) throw std::runtime_error(\"bundle\");\n    }\n    ~Bundle() { trace.note(\"~Bundle\"); }\n};\n\nTrace run(Fail fail) {\n    Trace trace;\n    try {\n        const Bundle example(trace, fail);\n    } catch (const std::runtime_error&) {\n        trace.note(\"caught\");\n    }\n    return trace;\n}\n\nint main() {\n    const auto ok = run(Fail::none);\n    const auto second = run(Fail::second);\n    const auto body = run(Fail::body);\n    if (!ok.matches({\"first\", \"second\", \"body\", \"~Bundle\", \"~second\", \"~first\"}) ||\n        !second.matches({\"first\", \"second\", \"~first\", \"caught\"}) ||\n        !body.matches({\"first\", \"second\", \"body\", \"~second\", \"~first\", \"caught\"})) return 1;\n    ok.print(\"success\");\n    second.print(\"member failure\");\n    body.print(\"body failure\");\n}"
+        },
+        {
+          "type": "text",
+          "text": "Запись second означает вход в тело конструктора поля. В сценарии member failure конструктор успевает записать second и затем бросает исключение, поэтому объект поля не достроен и записи ~second нет. Trace живёт во внешней области дольше Bundle, поэтому уничтожаемые Part могут записать события. Запись в фиксированный массив не выделяет память, а вывод происходит после очистки. У деструктора обычно должна быть возможность закончить работу без выбрасывания исключения: если во время раскрутки стека из выполняющегося деструктора выйдет новое исключение, программа завершится через std::terminate."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Добавь зависимое поле и предскажи порядок",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Добавь поле Part third после объявления second. При очистке third должно иметь доступ к уже построенному first. Предскажи вывод для нормального выхода и для исключения при построении third. Можно ли изменить порядок, переставив только инициализаторы?"
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Поле, от которого зависит другое, должно пережить его уничтожение. Порядок объявлений управляет и построением, и обратной очисткой."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "При порядке объявлений first, second, third сначала выполняется ~Bundle, затем уничтожаются third, second и first. При сбое в конструкторе third уничтожатся только полностью построенные second и first. Перестановка инициализаторов порядок не меняет."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-classes",
+            "cpp-composition",
+            "cpp-raii",
+            "cpp-exceptions"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Принятая глава Roadmap · время жизни полей",
+              "url": "https://kayyooo23.github.io/quant-roadmap/#library/cpp-composition/parts"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · порядок инициализации",
+              "url": "https://eel.is/c++draft/class.base.init"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · исключения в конструкторах и деструкторах",
+              "url": "https://eel.is/c++draft/except.ctor"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

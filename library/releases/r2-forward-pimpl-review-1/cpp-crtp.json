@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-forward-pimpl-review-1",
+  "topicId": "cpp-crtp",
+  "sections": [
+    {
+      "id": "pattern",
+      "title": "Когда базовый шаблон знает тип производного",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "CRTP означает Curiously Recurring Template Pattern. Приём выглядит так: class Temperature : public Meter<Temperature>. Сам производный тип становится параметром базового шаблона. Meter хранит общий алгоритм оформления наблюдения, а конкретный тип задаёт name() и readValue(). Вызов выбирается по типу Derived на этапе компиляции. В отличие от интерфейса с virtual, Meter<Temperature> и Meter<Counter> — разные типы."
+        },
+        {
+          "type": "table",
+          "caption": "Как выполняется Temperature::observe()",
+          "columns": [
+            "Шаг",
+            "Что известно",
+            "Действие"
+          ],
+          "rows": [
+            [
+              "Определяем Temperature",
+              "Тип указан как параметр Meter<Temperature>.",
+              "База знает имя Derived. Определение Temperature ещё не завершено."
+            ],
+            [
+              "Вызываем observe()",
+              "Объект Temperature уже построен.",
+              "Инстанцируется нужное тело шаблона и проверяются обращения к методам."
+            ],
+            [
+              "static_cast<const Derived&>(*this)",
+              "Подобъект Meter находится внутри подходящего Derived.",
+              "Получаем ссылку на тот же полный объект; нового объекта нет."
+            ],
+            [
+              "self.name() и self.readValue()",
+              "Здесь Derived — Temperature.",
+              "Вызовы обращаются к его методам."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "static_cast вниз опирается на реальный тип объекта. Приведение базового подобъекта произвольного объекта к Derived небезопасно. В примере конструкторы и деструктор Meter закрыты, а friend Derived даёт доступ только ожидаемому производному типу. Это препятствует обычной попытке создать или скопировать отдельный Meter и попытке вручную создать объект с ошибочным аргументом шаблона. observe вызывается после построения производного объекта и до разрушения его полей. Конструктор базы не должен читать ещё не построенные поля Derived, а деструктор базы — обращаться через observe к уже разрушенным полям Derived."
+        }
+      ]
+    },
+    {
+      "id": "mixin",
+      "title": "Проверь общий алгоритм на двух типах",
+      "blocks": [
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <string_view>\n#include <type_traits>\n\nstruct Observation {\n    std::string_view name;\n    int value;\n};\n\ntemplate<class Derived>\nclass Meter {\n    friend Derived;\n    Meter() = default;\n    Meter(const Meter&) = default;\n    Meter& operator=(const Meter&) = default;\n    ~Meter() = default;\n\npublic:\n    Observation observe() const {\n        const auto& self = static_cast<const Derived&>(*this);\n        return {self.name(), self.readValue()};\n    }\n};\n\nclass Temperature final : public Meter<Temperature> {\n    int reading;\npublic:\n    explicit Temperature(int value) : reading(value) {}\n    std::string_view name() const noexcept { return \"temperature\"; }\n    int readValue() const noexcept { return reading; }\n};\n\nclass Counter final : public Meter<Counter> {\n    int count;\npublic:\n    explicit Counter(int value) : count(value) {}\n    std::string_view name() const noexcept { return \"count\"; }\n    int readValue() const noexcept { return count; }\n};\n\ntemplate<class Device>\nvoid print(const Device& device) {\n    const auto result = device.observe();\n    std::cout << result.name << \": \" << result.value << '\\n';\n}\n\nstatic_assert(!std::is_default_constructible_v<Meter<Temperature>>);\nstatic_assert(!std::is_same_v<Meter<Temperature>, Meter<Counter>>);\n\nint main() {\n    const Temperature temperature(21);\n    const Counter counter(5);\n    const auto t = temperature.observe();\n    const auto c = counter.observe();\n    if (t.name != \"temperature\" || t.value != 21 || c.name != \"count\" || c.value != 5)\n        return 1;\n    print(temperature);\n    print(counter);\n}"
+        },
+        {
+          "type": "text",
+          "text": "Оба наблюдения возвращаются одним типом Observation, поэтому результаты можно положить в обычный vector. Поле name имеет тип string_view и заимствует символы. В показанных Temperature и Counter методы name() возвращают строковые литералы со статическим временем жизни, поэтому результаты можно хранить независимо от самих устройств. Если новый тип возвращает представление своего строкового поля, наблюдение зависит от времени жизни и изменений этого поля: изменение символов может быть видно через view, а перевыделение памяти или уничтожение поля может сделать его висячим. Для независимого снимка храни владеющий std::string."
+        },
+        {
+          "type": "text",
+          "text": "Хранить сами Temperature и Counter под одним Meter нельзя: специализации разные. Если набор устройств выбирается во время работы и нужен единый владеющий контейнер объектов с общим открытым поведением, подходят виртуальный интерфейс или другая техника стирания типа. Для фиксированного набора типов можно рассмотреть variant. Если общее действие удобно выразить свободной шаблонной функцией, CRTP часто добавляет лишнюю связь через наследование."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Добавь тип и проверь контракт",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Добавь Voltage : public Meter<Voltage> со значением 12 и меткой voltage. Предскажи вывод print. Затем подумай, какие две независимые ошибки появятся, если убрать readValue из Voltage или объявить Voltage : public Meter<Temperature>."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Первая проверка зависит от тела observe при его использовании. Для второй проверь, кто имеет доступ к закрытому конструктору Meter<Temperature>."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Корректный Voltage печатает voltage: 12. Если readValue отсутствует, при использовании observe компилятор не сможет разрешить вызов. При неправильном параметре Voltage не является другом нужной специализации и не может обычным способом построить её базовый подобъект."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-inheritance",
+            "cpp-vtable",
+            "cpp-templates",
+            "cpp-multi-inherit"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · условия static_cast",
+              "url": "https://eel.is/c++draft/expr.static.cast"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · инстанцирование шаблона",
+              "url": "https://eel.is/c++draft/temp.inst"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

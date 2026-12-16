@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-forward-pimpl-review-1",
+  "topicId": "cpp-headers",
+  "sections": [
+    {
+      "id": "declaration",
+      "title": "Откуда вызывающий файл знает о функции",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе о специализациях уже встречалось правило одного определения. Здесь проверим его на обычной функции: два исходных файла должны договориться о сигнатуре scale. Заголовок scale.hpp содержит декларацию: имя, параметры и результат. Определение в scale.cpp даёт тело. main.cpp видит декларацию через #include и может проверить типы, не зная выражения внутри тела."
+        },
+        {
+          "type": "table",
+          "caption": "Роли файлов учебного проекта",
+          "columns": [
+            "Файл",
+            "Что в нём",
+            "Кто читает"
+          ],
+          "rows": [
+            [
+              "scale.hpp",
+              "Декларация int lesson::scale(int).",
+              "Обе единицы трансляции."
+            ],
+            [
+              "report.hpp",
+              "Определение небольшой inline-функции reportValue и включение scale.hpp.",
+              "Клиенты обёртки."
+            ],
+            [
+              "scale.cpp",
+              "Единственное обычное определение scale.",
+              "Компилятор при сборке объекта реализации."
+            ],
+            [
+              "main.cpp",
+              "Использование интерфейса и вход в программу.",
+              "Компилятор при сборке клиента."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Препроцессор подставляет содержимое включаемых файлов. Защита #ifndef / #define / #endif действует отдельно внутри каждой единицы трансляции. В main.cpp scale.hpp приходит через report.hpp и повторно напрямую. Защита пропускает второе тело заголовка. Обычная повторная декларация функции с той же сигнатурой допустима; защита особенно важна для определений классов и inline-функций, которые нельзя повторять в одной единице трансляции."
+        }
+      ]
+    },
+    {
+      "id": "multi-file",
+      "title": "Собери один интерфейс из четырёх небольших файлов",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Сохрани четыре блока под указанными именами. Заголовок сначала показывает клиентам декларацию."
+        },
+        {
+          "type": "text",
+          "text": "scale.hpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#ifndef ROADMAP_SCALE_HPP\n#define ROADMAP_SCALE_HPP\n\nnamespace lesson {\n\nint scale(int value);\n\n}\n\n#endif"
+        },
+        {
+          "type": "text",
+          "text": "report.hpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#ifndef ROADMAP_REPORT_HPP\n#define ROADMAP_REPORT_HPP\n\n#include \"scale.hpp\"\n\nnamespace lesson {\n\ninline int reportValue(int input) {\n    return scale(input);\n}\n\n}\n\n#endif"
+        },
+        {
+          "type": "text",
+          "text": "scale.cpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include \"scale.hpp\"\n\n#ifndef ROADMAP_SCALE_FACTOR\n#define ROADMAP_SCALE_FACTOR 2\n#endif\n\nnamespace lesson {\n\nint scale(int value) {\n    return value * ROADMAP_SCALE_FACTOR;\n}\n\n}"
+        },
+        {
+          "type": "text",
+          "text": "main.cpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include \"report.hpp\"\n#include \"scale.hpp\"\n#include <iostream>\n\nint main() {\n    const auto result = lesson::reportValue(5);\n    if (result != lesson::scale(5) || result <= 0) return 1;\n    std::cout << \"scaled: \" << result << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Команды для Developer Command Prompt MSVC и ожидаемый вывод."
+        },
+        {
+          "type": "code",
+          "language": "bat",
+          "code": "cl /nologo /EHsc /std:c++20 /W4 /WX main.cpp scale.cpp /Fe:demo.exe\ndemo.exe"
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "scaled: 10"
+        },
+        {
+          "type": "text",
+          "text": "scale.cpp включает собственный заголовок, чтобы компилятор видел интерфейс рядом с реализацией. report.hpp сам включает свой dependency scale.hpp, поэтому не требует, чтобы клиент заранее загрузил другой заголовок. Обычное внешнее определение scale держим в одном исходном файле. Для inline-функции допустимы одинаковые определения в разных единицах трансляции при соблюдении ODR. inline здесь не требует встраивания машинного кода."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Отдели защиту включения от правила одного определения",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В тестовой копии удали защиту включения report.hpp и включи его дважды подряд в main.cpp. Затем предложи, как перенести reportValue из заголовка в scale.cpp, чтобы функция оставалась доступной клиентам, но её тело было только в одной единице трансляции."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Первый случай затрагивает два определения в одном препроцессированном тексте. Во втором клиенту достаточно декларации, но реализация должна быть скомпонована с ним."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "После удаления защиты повторный #include даёт два тела reportValue в одной единице трансляции, поэтому компилятор сообщает о повторном определении. Для переноса оставь в report.hpp декларацию и определи обычную функцию в scale.cpp. Если заголовок больше не использует scale напрямую, его include можно убрать."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-compile-stages",
+            "cpp-template-spec",
+            "cpp-namespaces",
+            "cpp-macros"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · правило одного определения",
+              "url": "https://eel.is/c++draft/basic.def.odr"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
