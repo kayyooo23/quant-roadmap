@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-namespaces-macros-review-1",
+  "topicId": "cpp-templates",
+  "sections": [
+    {
+      "id": "deduction",
+      "title": "Когда компилятор подставляет тип",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе о CRTP базовый шаблон Meter получает конкретный производный тип. Для функций механизм можно увидеть на larger(T left, T right), которая возвращает большее значение. T — параметр шаблона, int в larger<int> — аргумент. Один шаблон описывает семейство функций, а конкретное использование требует подходящую специализацию. Ошибки, не зависящие от параметров, могут обнаруживаться уже при определении шаблона. При инстанцировании проверяются зависящие от выбранных аргументов операции: например, left < right должна быть допустима для полученного T."
+        },
+        {
+          "type": "table",
+          "caption": "Вывод аргумента T для larger(T, T)",
+          "columns": [
+            "Вызов",
+            "Что видно из параметров",
+            "Результат"
+          ],
+          "rows": [
+            [
+              "larger(4, 9)",
+              "Из обоих аргументов выводится int.",
+              "Вызывается larger<int>."
+            ],
+            [
+              "larger(4, 2.5)",
+              "Первый аргумент даёт int, второй — double.",
+              "Нет согласованного T. Вывод не выбирает общий тип."
+            ],
+            [
+              "larger<double>(4, 2.5)",
+              "T задан явно; оба параметра имеют тип double.",
+              "int преобразуется в double для вызова."
+            ],
+            [
+              "larger(a, b) с двумя std::string",
+              "T — std::string.",
+              "Используется сравнение строк и результат возвращается по значению."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "larger возвращает объект T по значению. Если T — std::string, результат владеет символами. Для T = std::string_view или указателя копируется только представление либо адрес, а данные остаются заимствованными. Сравнение строковых литералов при выводе T для параметров по значению было бы сравнением указателей, а не текста. Для текстового порядка передай std::string или std::string_view и во втором случае обеспечь время жизни символов на всё время использования результата."
+        }
+      ]
+    },
+    {
+      "id": "class-template",
+      "title": "Тип и размер могут быть частью типа класса",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Block<T, N> хранит std::array<T, N>. T задаёт тип элемента, N — целочисленный аргумент шаблона, известный при компиляции. Block<int, 3> и Block<int, 4> являются разными типами, хотя оба хранят int. В классе можно записать тип через параметры в поля, возвращаемые значения и методы. Для сравнения с функцией: у Block аргументы показаны явно. В C++17 и позже вывод аргументов класса возможен в подходящих случаях, но он опирается на конструкторы или правила вывода и не угадывает размер сам по себе."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <array>\n#include <cstddef>\n#include <iostream>\n#include <string>\n#include <type_traits>\n\ntemplate<class T>\nconstexpr T larger(T left, T right) {\n    return left < right ? right : left;\n}\n\ntemplate<class T, std::size_t N>\nclass Block {\n    std::array<T, N> items;\npublic:\n    explicit Block(std::array<T, N> values) : items(values) {}\n    std::size_t size() const noexcept { return items.size(); }\n    const T& at(std::size_t index) const { return items.at(index); }\n};\n\nstatic_assert(larger(4, 9) == 9);\nstatic_assert(!std::is_same_v<Block<int, 3>, Block<int, 4>>);\n\nint main() {\n    const auto number = larger(4, 9);\n    const auto converted = larger<double>(4, 2.5);\n    const auto word = larger(std::string(\"apple\"), std::string(\"pear\"));\n    const Block<int, 3> block(std::array{3, 5, 7});\n    const Block<int, 0> empty(std::array<int, 0>{});\n    const Block deduced(std::array{6, 8});\n    static_assert(std::is_same_v<decltype(deduced), const Block<int, 2>>);\n    if (number != 9 || converted != 4.0 || word != \"pear\" ||\n        block.size() != 3 || block.at(2) != 7 || empty.size() != 0 ||\n        deduced.size() != 2 || deduced.at(0) != 6) return 1;\n    std::cout << \"larger: \" << number << ' ' << converted << ' ' << word << '\\n';\n    std::cout << \"sizes: \" << block.size() << ' ' << empty.size() << ' ' << deduced.size() << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Конструктор Block принимает std::array<T, N>, поэтому именно из него в строке с deduced выводятся оба аргумента. Размер нельзя поменять у существующего Block: это часть его типа. Для Block<int, 0> вызов size корректен, а at(0) бросил бы исключение. Для пользовательского шаблона определение обычно видно в заголовке, чтобы компилятор мог создать нужную специализацию в месте использования. Отдельная компиляция через явное инстанцирование тоже возможна, если заранее ограничен набор специализаций."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Измени тип и размер, сохрани контракт",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Предскажи, какие из larger(8, 2u), larger<unsigned>(8, 2u), larger(8.0, 2.0) компилируются и какие типы возвращаются. Затем выведи аргументы для Block deduced(std::array{1.5, 2.0, 5.0}) и проверь, можно ли присвоить ему Block<double, 2>."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Сравни оба вывода T для larger. Для Block смотри тип и размер самого std::array."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "В первом вызове конфликт int и unsigned. Во втором T задан явно и результат unsigned. В третьем результат double. Из std::array выводится Block<double, 3>; объект Block<double, 2> другого типа, и обычное присваивание между ними недоступно."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-template-spec",
+            "cpp-crtp",
+            "cpp-auto",
+            "cpp-overload"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · вывод аргументов функции",
+              "url": "https://eel.is/c++draft/temp.deduct.call"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · инстанцирование",
+              "url": "https://eel.is/c++draft/temp.inst"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

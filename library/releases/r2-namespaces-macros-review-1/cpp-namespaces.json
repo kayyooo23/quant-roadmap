@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-namespaces-macros-review-1",
+  "topicId": "cpp-namespaces",
+  "sections": [
+    {
+      "id": "qualification",
+      "title": "Как отличить одинаковые имена разных компонентов",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе о заголовках функция lesson::scale объявлена и определена в одном пространстве имён. Имя пространства помогает организовать публичный интерфейс и избегать совпадений: logging::label и project::metrics::label могут жить рядом. Квалификатор :: помогает указать, где искать имя. Запись ::name начинает поиск от глобальной области. Пространство можно открыть снова, в том числе в другом исходном файле."
+        },
+        {
+          "type": "table",
+          "caption": "Три способа работать с именами",
+          "columns": [
+            "Синтаксис",
+            "Что происходит",
+            "Подходящее место"
+          ],
+          "rows": [
+            [
+              "project::metrics::label",
+              "Указана область поиска.",
+              "Открытый код и места, где имя может совпасть."
+            ],
+            [
+              "using logging::label;",
+              "В текущей области доступно конкретное имя.",
+              "Небольшой блок, где дополнение понятно."
+            ],
+            [
+              "using namespace logging;",
+              "Неквалифицированный поиск может учитывать имена всего пространства.",
+              "В ограниченной области, если набор имён контролируется. В публичном заголовке широкая директива влияет на включающий код."
+            ],
+            [
+              "namespace met = project::metrics;",
+              "Создаётся другое написание пространства имён.",
+              "Сокращение повторяющегося длинного имени."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Квалификация имени не меняет видимость закрытых членов класса. Если две директивы using сделали подходящими функции одинаковой сигнатуры, вызов может стать неоднозначным. Неименованное пространство имён в .cpp даёт вспомогательным сущностям внутреннее связывание: одноимённая функция в другом .cpp остаётся отдельной сущностью."
+        }
+      ]
+    },
+    {
+      "id": "lookup",
+      "title": "Когда вызов находит функцию по типу аргумента",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Для подходящего неквалифицированного вызова поиск учитывает связанные с типами аргументов пространства имён. Это ADL. Когда label(reading) вызывается без квалификатора, тип project::metrics::Reading позволяет найти project::metrics::label. У квалифицированного logging::label() ADL не используется. Если неквалифицированный обычный поиск уже нашёл, например, локальную переменную с этим именем, ADL не добавит функцию."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <string_view>\n\nnamespace {\nconstexpr std::string_view logLabel() noexcept { return \"logging\"; }\n}\n\nnamespace logging {\nstd::string_view label() noexcept { return logLabel(); }\n}\n\nnamespace project::metrics {\nstruct Reading { int number; };\n\nstd::string_view label(const Reading& reading) noexcept {\n    return reading.number == 0 ? \"zero\" : \"measurement\";\n}\n\nstd::string_view label() noexcept { return \"metrics\"; }\n}\n\nint main() {\n    namespace metrics = project::metrics;\n    const metrics::Reading reading{7};\n    const auto viaArgument = label(reading);\n    const auto qualified = metrics::label();\n    {\n        using logging::label;\n        const auto imported = label();\n        if (viaArgument != \"measurement\" || qualified != \"metrics\" || imported != \"logging\")\n            return 1;\n        std::cout << \"ADL: \" << viaArgument << '\\n';\n        std::cout << \"qualified: \" << qualified << '\\n';\n        std::cout << \"using: \" << imported << '\\n';\n    }\n}"
+        },
+        {
+          "type": "text",
+          "text": "У первого вызова нет обычного объявления label в main, поэтому функция найдена по Reading. Второй вызов начинает поиск в metrics и выбирает перегрузку без параметров. В третьем блоке using ввёл logging::label, а аргументов, по которым мог бы работать ADL, нет. В обобщённом коде похожий осознанный приём — using std::swap; swap(a, b);: обычный поиск видит стандартный запасной вариант, а ADL может найти специальный swap рядом с типом."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Получи неоднозначность и разреши её",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В отдельном блоке вместо using logging::label запиши using namespace logging и using namespace project::metrics. Какой вызов label() станет неоднозначным и почему? Запиши два однозначных вызова для меток logging и metrics."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "У вызова без аргументов нет связанных пространств для ADL. Обе видимые функции подходят по пустому списку параметров."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Неквалифицированный label() имеет двух одинаково подходящих кандидатов. Укажи logging::label() или project::metrics::label(). Узкая using-декларация тоже может сделать выбор явным в небольшом блоке."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-scope",
+            "cpp-overload",
+            "cpp-headers",
+            "cpp-macros"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · поиск по типам аргументов",
+              "url": "https://eel.is/c++draft/basic.lookup.argdep"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · директива using",
+              "url": "https://eel.is/c++draft/namespace.udir"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

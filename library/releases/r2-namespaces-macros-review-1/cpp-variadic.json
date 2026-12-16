@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-namespaces-macros-review-1",
+  "topicId": "cpp-variadic",
+  "sections": [
+    {
+      "id": "packs",
+      "title": "Как один шаблон принимает несколько типов и значений",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе о шаблонах larger имеет один параметр типа T. В template<class... Ts> параметр Ts принимает пакет из нуля или нескольких типов. В функции print(Ts&&... values) имена Ts и values обозначают два соответствующих пакета. В обычном обращении нельзя читать values как контейнер. Для количества аргументов используй sizeof...(values), а для повторения выражения — раскрытие с многоточием."
+        },
+        {
+          "type": "table",
+          "caption": "Вызов write(out, 7, '-', 5)",
+          "columns": [
+            "Участок",
+            "Что представляет",
+            "Пример"
+          ],
+          "rows": [
+            [
+              "Ts...",
+              "Три типа в этой специализации.",
+              "int, char, int"
+            ],
+            [
+              "values...",
+              "Три именованных параметра.",
+              "7, '-', 5"
+            ],
+            [
+              "std::forward<Ts>(values)...",
+              "Раскрывает выражение попарно для соответствующих позиций.",
+              "std::forward<int>(value₀), std::forward<char>(value₁), std::forward<int>(value₂)"
+            ],
+            [
+              "sizeof...(values)",
+              "Число аргументов известно при компиляции.",
+              "3"
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Раскрытие пакета строит список выражений или типов. Если нужна одна величина или последовательность действий, C++17 даёт выражения свёртки. Например, (0 + ... + values) задаёт бинарную левую свёртку с начальным значением 0. Для 7, 5, 2 получается ((0 + 7) + 5) + 2. Направление важно для вычитания: (10 - ... - values) при 2, 3 даёт (10 − 2) − 3 = 5, а (values - ... - 10) даёт 2 − (3 − 10) = 9."
+        }
+      ]
+    },
+    {
+      "id": "fold-and-forward",
+      "title": "Пустой пакет, порядок действий и категория значения",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Свёртка запятой ниже выполняет записи слева направо внутри функции. Приведение к void оставляет встроенный оператор запятой. Порядок вычисления выражений в аргументах самого вызова write этим не устанавливается. Для пустого пакета бинарная свёртка возвращает начальное значение, а у унарных свёрток есть готовые нейтральные результаты только для &&, || и запятой. Унарная свёртка + на пустом пакете была бы некорректна."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cstddef>\n#include <iostream>\n#include <memory>\n#include <sstream>\n#include <utility>\n\ntemplate<class... Ts>\nconstexpr auto sum(Ts... values) {\n    return (0 + ... + values);\n}\n\ntemplate<class... Ts>\nstd::size_t write(std::ostream& out, Ts&&... values) {\n    (static_cast<void>(out << std::forward<Ts>(values)), ...);\n    return sizeof...(values);\n}\n\ntemplate<class T, class... Args>\nstd::unique_ptr<T> make(Args&&... args) {\n    return std::make_unique<T>(std::forward<Args>(args)...);\n}\n\nstruct Parcel {\n    std::unique_ptr<int> item;\n    int number;\n    Parcel(std::unique_ptr<int> input, int id) : item(std::move(input)), number(id) {}\n};\n\nint main() {\n    std::ostringstream stream;\n    const auto count = write(stream, 7, '-', 5);\n    const auto emptyCount = write(stream);\n    auto item = std::make_unique<int>(21);\n    auto parcel = make<Parcel>(std::move(item), 5);\n    const auto mixed = sum(1, 2.5);\n    if (count != 3 || emptyCount != 0 || stream.str() != \"7-5\" ||\n        item || !parcel->item || *parcel->item != 21 || parcel->number != 5 ||\n        sum() != 0 || mixed != 3.5) return 1;\n    std::cout << \"written: \" << stream.str() << \" (\" << count << \")\\n\";\n    std::cout << \"sums: \" << sum() << ' ' << mixed << '\\n';\n    std::cout << \"parcel: \" << *parcel->item << ' ' << parcel->number << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Именованный параметр args внутри функции является lvalue. Если Args выводится из переданных аргументов, Args&& служит forwarding reference, а forward<Args>(args) сохраняет категорию каждого выражения. Без forward локальный именованный указатель передавался бы как lvalue, и конструктор Parcel попытался бы его скопировать. Для sum предположено, что последовательные операции + допустимы и помещаются в тип соответствующих промежуточных результатов."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Разбери пустой пакет и передачу владельца",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Напиши шаблон all(Ts... values), который приводит параметры к bool и возвращает истинность всех значений. Предскажи all(), all(1, 2) и all(1, 0). Затем объясни, почему make<Parcel>(item, 5) с именованным unique_ptr без std::move не передаёт владение."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "У && нейтральное значение true. Вывод Args для lvalue сохраняет lvalue после forward."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Подходит return (... && static_cast<bool>(values));. Получатся true, true и false. make без std::move передаст lvalue, а конструктор по значению потребовал бы недоступное копирование unique_ptr. Для передачи владельца вызывающая сторона явно использует std::move."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-templates",
+            "cpp-sfinae",
+            "cpp-move",
+            "cpp-smart-ptr"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · раскрытие пакетов",
+              "url": "https://eel.is/c++draft/temp.variadic"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · выражения свёртки",
+              "url": "https://eel.is/c++draft/expr.prim.fold"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

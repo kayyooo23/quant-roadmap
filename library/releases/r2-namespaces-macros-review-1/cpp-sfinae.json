@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-namespaces-macros-review-1",
+  "topicId": "cpp-sfinae",
+  "sections": [
+    {
+      "id": "traits",
+      "title": "Как задать вопрос о типе во время компиляции",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Type trait — шаблон, который предоставляет свойство или преобразование типа. Например, is_integral_v<T> даёт bool, а remove_cvref_t<T> убирает ссылку и верхние const/volatile. Сам is_integral_v<const int&> ложен из-за ссылки; после remove_cvref_t тип становится int, и результат истинен. Для собственного вопроса «существует ли вызов size() у const T&?» можно определить первичный шаблон с false и частичную специализацию с true."
+        },
+        {
+          "type": "text",
+          "text": "decltype(std::declval<const T&>().size()) описывает тип выражения без вызова функции. declval используется в невычисляемом контексте. В специализации с void_t результат подстановки превращается в void только при корректном выражении. Тогда совпадает второй параметр первичного шаблона, у которого по умолчанию void. Наличие size() ещё ничего не говорит о типе результата или о его смысле."
+        },
+        {
+          "type": "table",
+          "caption": "Отдельно проверяем выражение и возможность вызова перегрузки",
+          "columns": [
+            "Тип",
+            "Проверка const size()",
+            "Перегрузка для std::size_t"
+          ],
+          "rows": [
+            [
+              "std::vector<int>",
+              "Корректна.",
+              "Основная."
+            ],
+            [
+              "int",
+              "У типа нет такого метода.",
+              "Резервная."
+            ],
+            [
+              "Тип с size() -> const char*",
+              "Сигнатуру можно определить.",
+              "Резервная: нужен ровно std::size_t."
+            ],
+            [
+              "Тип с size(), доступным только на неконстантном объекте",
+              "Вызов на const T& недопустим.",
+              "Резервная."
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "substitution",
+      "title": "Как неудачная подстановка исключает кандидата",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "У pickSize(x, 0) первый кандидат имеет точное совпадение второго аргумента с int. Возвращаемый тип через enable_if_t существует только при результате size() типа std::size_t. Если подстановка в непосредственный контекст объявления не удалась, этот кандидат удаляется из набора. Тогда остаётся перегрузка с long, для которой 0 преобразуется. SFINAE означает Substitution Failure Is Not An Error. Это правило про конкретный кандидат, поэтому если подходящих кандидатов нет, вызов всё равно не компилируется."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cstddef>\n#include <iostream>\n#include <optional>\n#include <type_traits>\n#include <utility>\n#include <vector>\n\ntemplate<class T, class = void>\nstruct HasConstSize : std::false_type {};\n\ntemplate<class T>\nstruct HasConstSize<T, std::void_t<decltype(std::declval<const T&>().size())>>\n    : std::true_type {};\n\ntemplate<class T>\nauto pickSize(const T& value, int)\n    -> std::enable_if_t<std::is_same_v<decltype(value.size()), std::size_t>,\n                        std::optional<std::size_t>> {\n    return value.size();\n}\n\ntemplate<class T>\nstd::optional<std::size_t> pickSize(const T&, long) {\n    return std::nullopt;\n}\n\nstruct TextSize { const char* size() const { return \"large\"; } };\nstruct MutableSize { std::size_t size() { return 1; } };\n\nstatic_assert(!std::is_integral_v<const int&>);\nstatic_assert(std::is_integral_v<std::remove_cvref_t<const int&>>);\nstatic_assert(HasConstSize<std::vector<int>>::value);\nstatic_assert(HasConstSize<TextSize>::value);\nstatic_assert(!HasConstSize<int>::value);\nstatic_assert(!HasConstSize<MutableSize>::value);\n\nint main() {\n    const std::vector<int> list{2, 4, 6};\n    const auto size = pickSize(list, 0);\n    const auto missing = pickSize(7, 0);\n    const auto text = pickSize(TextSize{}, 0);\n    const auto mutableOnly = pickSize(MutableSize{}, 0);\n    if (size != 3 || missing || text || mutableOnly) return 1;\n    std::cout << \"vector: \" << size.value() << '\\n';\n    std::cout << \"fallbacks: \" << !missing << ' ' << !text << ' ' << !mutableOnly << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Если убрать проверку из сигнатуры и оставить value.size() только в теле выбранной перегрузки, для int её объявление всё ещё окажется подходящим. После выбора компилятор попытается инстанцировать тело и выдаст ошибку. SFINAE не перехватывает произвольные ошибки в теле или побочных инстанцированиях. Для нового C++20-кода такое требование часто яснее записать через requires и std::same_as: { value.size() } -> std::same_as<std::size_t>. Type traits по-прежнему полезны, чтобы формулировать свойства и преобразовывать типы."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Различи наличие метода и подходящий результат",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Добавь SignedSize с методом int size() const, возвращающим 4. Предскажи HasConstSize<SignedSize> и pickSize(SignedSize{}, 0). Затем объясни, почему нельзя без проверки заменить требование точного типа на преобразование в size_t, если метод может вернуть −1."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Первая проверка спрашивает о корректности выражения, вторая — о точном типе. size_t беззнаковый."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "HasConstSize будет true, а pickSize вернёт nullopt. Неявное преобразование отрицательного числа к size_t даёт большое беззнаковое значение. Более широкий контракт должен определить, как обрабатывать отрицательные результаты и переполнение при преобразовании."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-templates",
+            "cpp-template-spec",
+            "cpp-variadic",
+            "cpp-std20"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · подстановка аргументов шаблона функции",
+              "url": "https://eel.is/c++draft/temp.deduct"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · вспомогательные средства type traits",
+              "url": "https://eel.is/c++draft/meta.trans.other"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
