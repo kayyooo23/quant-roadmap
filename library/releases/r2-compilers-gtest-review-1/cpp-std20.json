@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-compilers-gtest-review-1",
+  "topicId": "cpp-std20",
+  "sections": [
+    {
+      "id": "map",
+      "title": "Какие задачи решают возможности C++20",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Глава о SFINAE отбирает перегрузку проверкой в сигнатуре. C++20 позволяет выразить такое требование через concept и requires. Другая часть задачи — взять участок входного буфера, отобрать подходящие записи и преобразовать их значения. Для этого можно составить span и представления ranges, сохранив связь с исходным хранилищем."
+        },
+        {
+          "type": "table",
+          "caption": "Возможности C++20 по назначению",
+          "columns": [
+            "Средство",
+            "Для чего"
+          ],
+          "rows": [
+            [
+              "Concepts и requires",
+              "Ограничить шаблон проверяемыми свойствами типа и выражений."
+            ],
+            [
+              "Ranges и views",
+              "Записать последовательность отбора и преобразования элементов без обязательного создания промежуточного контейнера."
+            ],
+            [
+              "std::span<T>",
+              "Заимствовать непрерывный диапазон с известной длиной."
+            ],
+            [
+              "Оператор <=>",
+              "Задать единое трёхстороннее сравнение. Для подходящих полей default даёт порядок по полям."
+            ],
+            [
+              "Модули и корутины",
+              "Организовать импорт интерфейсов и приостанавливаемые функции. Нужны соответствующие инструменты сборки или тип результата."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "На практике сначала выбери режим компилятора, затем проверь наличие нужной возможности в компиляторе и библиотеке. Расширения из более новых ревизий не становятся частью C++20 только потому, что конкретная реализация их принимает."
+        }
+      ]
+    },
+    {
+      "id": "pipeline",
+      "title": "Проследи поток данных через span, фильтр и преобразование",
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Первые три значения буфера [3, −2, 5, 9]",
+          "columns": [
+            "Шаг",
+            "Состояние",
+            "Что владеет данными"
+          ],
+          "rows": [
+            [
+              "span.first(3)",
+              "Видим 3, −2, 5. Четвёртый элемент за пределами окна.",
+              "Исходный std::array."
+            ],
+            [
+              "views::filter",
+              "При обходе проходят элементы 3 и 5.",
+              "Фильтр хранит представление и условие."
+            ],
+            [
+              "views::transform",
+              "На проходящих записях получаем числа 3 и 5.",
+              "Новое хранилище для этих чисел не создаётся."
+            ],
+            [
+              "Цикл суммирования",
+              "Потребляет значения, результат 8.",
+              "total хранит отдельное число."
+            ]
+          ]
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <array>\n#include <compare>\n#include <concepts>\n#include <iostream>\n#include <ranges>\n#include <span>\n\nstruct Reading {\n    int number;\n    int value() const noexcept { return number; }\n};\n\nstruct Key {\n    int day;\n    int sequence;\n    auto operator<=>(const Key&) const = default;\n};\n\ntemplate<class T>\nconcept Measurable = requires(const T& item) {\n    { item.value() } -> std::same_as<int>;\n};\n\ntemplate<Measurable T>\nlong long sumPositive(std::span<const T> input) {\n    const auto positive = [](const T& item) { return item.value() > 0; };\n    const auto read = [](const T& item) { return item.value(); };\n    auto values = input | std::views::filter(positive) | std::views::transform(read);\n    long long total = 0;\n    for (const auto value : values) total += value;\n    return total;\n}\n\nstatic_assert(Measurable<Reading>);\nstatic_assert(!Measurable<int>);\n\nint main() {\n    const std::array<Reading, 4> input{{{3}, {-2}, {5}, {9}}};\n    const std::span<const Reading> all(input);\n    const auto total = sumPositive(all.first(3));\n    const auto empty = sumPositive(all.first(0));\n    const auto chronological = Key{1, 4} < Key{2, 0} && Key{1, 4} < Key{1, 9};\n    if (total != 8 || empty != 0 || !chronological) return 1;\n    std::cout << \"window sum: \" << total << '\\n';\n    std::cout << \"empty sum: \" << empty << '\\n';\n    std::cout << \"ordered keys: \" << chronological << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Ограничение Measurable проверяет, что выражение value() у const-объекта допустимо и даёт ровно int. Алгоритм дополнительно предполагает стабильное наблюдение: результат не меняется между фильтром и transform. Для прошедшего фильтр элемента value() может вызываться больше одного раза. Ленивый transform вычисляет значение при обращении и не обещает автоматического кеширования. first(3) требует не меньше трёх элементов и создаёт заимствование. Буфер должен жить и не инвалидировать ссылки до завершения использования views. Для суммирования требуется, чтобы сумма помещалась в long long. Default-сравнение Key сначала сравнивает day, затем sequence при равенстве day."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Измени окно и проверь время жизни",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Возьми последние два элемента исходного массива через subspan(2). Предскажи сумму. Добавь тип с методом long value() const и предскажи результат проверки Measurable. Затем объясни, что случится, если сохранить представление на локальный буфер и вернуть его после выхода из функции."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Последние элементы — 5 и 9. У concept указано same_as<int>. Представление хранит связь с буфером, а не копию элементов."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Сумма равна 14. Тип с long не удовлетворяет Measurable. После уничтожения локального буфера ссылки или указатели представления становятся висячими. Для выхода из области нужен владеющий результат или буфер, чей срок жизни обеспечен вызывающей стороной."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-std17",
+            "cpp-sfinae",
+            "cpp-iterators",
+            "cpp-operator-overload"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · выражение requires",
+              "url": "https://eel.is/c++draft/expr.prim.req"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · span",
+              "url": "https://eel.is/c++draft/span.syn"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · адаптеры диапазонов",
+              "url": "https://eel.is/c++draft/range.adaptors"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

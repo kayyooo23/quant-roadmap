@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-cmake-exit-review-1",
+  "release": "r2-compilers-gtest-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -73,6 +73,8 @@
     "cpp-namespaces": "Пространства имён C++: квалификация, using и ADL",
     "cpp-macros": "Макросы и препроцессор: подстановка, условия и границы",
     "cpp-cmake": "CMake: цели, зависимости и конфигурации сборки",
-    "cpp-exit-codes": "Коды возврата: результат программы для вызывающей стороны"
+    "cpp-exit-codes": "Коды возврата: результат программы для вызывающей стороны",
+    "cpp-compilers": "GCC, Clang и MSVC: режимы языка, флаги и диагностика",
+    "cpp-gtest": "GoogleTest: поведение, граничные проверки и CTest"
   }
 }

@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-compilers-gtest-review-1",
+  "topicId": "cpp-cmake",
+  "sections": [
+    {
+      "id": "target-model",
+      "title": "Какие зависимости описывают цели",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе об этапах сборки мы вручную компоновали main.obj и scale.obj. CMake описывает тот же процесс через цели и их свойства. Здесь есть библиотека bounded и программа check_values, которая ей пользуется. CMake конфигурирует проект и генерирует инструкции для выбранной системы сборки. Затем команда сборки запускает инструменты компиляции и компоновки."
+        },
+        {
+          "type": "table",
+          "caption": "От исходников до проверки",
+          "columns": [
+            "Запись или команда",
+            "Что создаёт",
+            "Что переносится дальше"
+          ],
+          "rows": [
+            [
+              "add_library(bounded STATIC bounded.cpp)",
+              "Цель статической библиотеки.",
+              "Собирается её исходник."
+            ],
+            [
+              "target_include_directories(... PUBLIC include)",
+              "Путь поиска заголовков.",
+              "Используется библиотекой и наследуется её потребителем."
+            ],
+            [
+              "target_compile_features(... PUBLIC cxx_std_20)",
+              "Требование не ниже C++20.",
+              "Оно действует и у клиента, потому что публичный заголовок использует std::span."
+            ],
+            [
+              "target_link_libraries(check_values PRIVATE bounded)",
+              "Зависимость программы от библиотеки.",
+              "Клиент использует интерфейс bounded. Зависимость не записывается как публичная для потребителей check_values."
+            ],
+            [
+              "add_test(... COMMAND check_values)",
+              "Запись теста для CTest.",
+              "Запуск программы и проверка её результата."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "PRIVATE означает использование требования самой целью. PUBLIC применяет его к цели и к потребителям, INTERFACE — к потребителям. Указывай PUBLIC, когда публичный заголовок действительно требует свойство. Установка общего глобального флага не показывает, какая именно библиотека его требует."
+        }
+      ]
+    },
+    {
+      "id": "build-and-test",
+      "title": "Собери Debug и Release из одного дерева исходников",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "CMakeLists.txt"
+        },
+        {
+          "type": "code",
+          "language": "cmake",
+          "code": "cmake_minimum_required(VERSION 3.20)\nproject(Bounded LANGUAGES CXX)\n\nadd_library(bounded STATIC bounded.cpp)\ntarget_include_directories(bounded PUBLIC include)\ntarget_compile_features(bounded PUBLIC cxx_std_20)\n\nadd_executable(check_values main.cpp)\ntarget_link_libraries(check_values PRIVATE bounded)\n\nenable_testing()\nadd_test(NAME bounded_values COMMAND check_values)"
+        },
+        {
+          "type": "text",
+          "text": "include/roadmap/bounded.hpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#ifndef ROADMAP_BOUNDED_HPP\n#define ROADMAP_BOUNDED_HPP\n\n#include <span>\n\nnamespace roadmap {\n\nbool inRange(std::span<const int> values) noexcept;\n\n}\n\n#endif"
+        },
+        {
+          "type": "text",
+          "text": "bounded.cpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include \"roadmap/bounded.hpp\"\n\nbool roadmap::inRange(std::span<const int> values) noexcept {\n    for (const int value : values)\n        if (value < 0 || value > 100) return false;\n    return true;\n}"
+        },
+        {
+          "type": "text",
+          "text": "main.cpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include \"roadmap/bounded.hpp\"\n#include <array>\n#include <iostream>\n\nint main() {\n    const std::array<int, 3> good{0, 55, 100};\n    const std::array<int, 2> bad{12, 101};\n    const auto accepted = roadmap::inRange(good);\n    const auto rejected = roadmap::inRange(bad);\n    const auto emptyAccepted = roadmap::inRange({});\n    if (!accepted || rejected || !emptyAccepted) return 1;\n    std::cout << \"valid: \" << accepted << ' ' << rejected << ' ' << emptyAccepted << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Сохрани файлы в отдельной учебной папке, сохранив путь include/roadmap/bounded.hpp. Ниже команды для выбранного многоконфигурационного генератора Visual Studio. Если генератор по умолчанию другой, укажи свой установленный генератор Visual Studio через -G."
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "cmake -S . -B build\ncmake --build build --config Debug\nctest --test-dir build -C Debug --output-on-failure\ncmake --build build --config Release\nctest --test-dir build -C Release --output-on-failure"
+        },
+        {
+          "type": "text",
+          "text": "Ожидается один успешный тест bounded_values в каждой конфигурации. В этом примере CTest использует код завершения программы. Он может показать stdout и stderr, но не сравнивает их автоматически с точным ожидаемым текстом. Если текст входит в контракт, проверь его в самой программе, отдельным тестовым сценарием или явно настроенными свойствами CTest. При прямом запуске check_values печатает valid: 1 0 1. Для пустого диапазона нет элемента, нарушающего условие. Конфигурация Release в проверенной сборке MSVC определяет NDEBUG. Для одноконфигурационного генератора, например обычного Ninja, конфигурацию обычно выбирают при конфигурировании через CMAKE_BUILD_TYPE. Для такого случая удобно завести разные папки сборки для Debug и Release."
+        },
+        {
+          "type": "text",
+          "text": "Если изменить bounded.cpp, система сборки пересобирает библиотеку и зависимую компоновку, сохраняя актуальные файлы клиента. Изменение публичного заголовка может потребовать заново скомпилировать оба исходных файла. Если первый шаг завершился ошибкой, сам факт наличия старых файлов в build не подтверждает успех новой конфигурации."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Измени требование и проследи диагностический этап",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В отдельной копии удали связь target_link_libraries и попробуй собрать check_values в чистой папке. Затем вручную добавь программе только путь include и требование C++20, оставив библиотеку неподключённой. Почему ошибка меняется?"
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "До ручной правки клиент теряет унаследованные требования библиотеки. После неё заголовок виден, но объект реализации всё ещё не участвует в компоновке."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Сначала сборка клиента останавливается на недоступном заголовке. После добавления требований клиент компилируется, а линкер сообщает об отсутствующей реализации inRange. Восстановление связи передаёт требования и включает библиотеку в компоновку."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-compile-stages",
+            "cpp-headers",
+            "cpp-exit-codes",
+            "cpp-std20"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Документация CMake · target_link_libraries",
+              "url": "https://cmake.org/cmake/help/latest/command/target_link_libraries.html"
+            },
+            {
+              "label": "Документация CMake · target_compile_features",
+              "url": "https://cmake.org/cmake/help/latest/command/target_compile_features.html"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

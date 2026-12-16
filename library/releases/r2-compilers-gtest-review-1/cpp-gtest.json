@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-compilers-gtest-review-1",
+  "topicId": "cpp-gtest",
+  "sections": [
+    {
+      "id": "behavior",
+      "title": "Как тест показывает нарушенный контракт",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе CMake CTest запускал приложение и проверял код завершения. GoogleTest добавляет именованные сценарии и сообщения о несовпадениях. Здесь функция percentage возвращает число от 0 до 100 включительно или nullopt. Сначала фиксируем контракт, затем выбираем границы и отдельный случай внутри диапазона. Тест использует публичный результат функции и не зависит от того, как записано условие внутри неё."
+        },
+        {
+          "type": "table",
+          "caption": "Три сценария",
+          "columns": [
+            "Случай",
+            "Вход",
+            "Что проверяется"
+          ],
+          "rows": [
+            [
+              "Границы",
+              "0 и 100",
+              "Значение присутствует и совпадает с исходным."
+            ],
+            [
+              "Середина",
+              "37",
+              "Обычный допустимый результат."
+            ],
+            [
+              "Вне диапазона",
+              "−1 и 101",
+              "Значение отсутствует."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "EXPECT_EQ отмечает неудачу и позволяет продолжить текущий тест. ASSERT_TRUE отмечает фатальную неудачу и возвращает управление из текущей функции. Поэтому прямо в тесте перед чтением optional сначала проверяется наличие. Если перенести ASSERT в вспомогательную функцию, он остановит её, а внешний код может продолжить работу. Действия, необходимые для проверяемого сценария, удобно выполнять отдельно от проверок. Макросы GoogleTest работают и при NDEBUG, в отличие от стандартного assert."
+        }
+      ]
+    },
+    {
+      "id": "run-suite",
+      "title": "Собери тесты и посмотри на отдельные результаты",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "CMakeLists.txt"
+        },
+        {
+          "type": "code",
+          "language": "cmake",
+          "code": "cmake_minimum_required(VERSION 3.20)\nproject(CheckPercent LANGUAGES CXX)\n\ninclude(FetchContent)\nFetchContent_Declare(\n    googletest\n    GIT_REPOSITORY https://github.com/google/googletest.git\n    GIT_TAG 52eb8108c5bdec04579160ae17225d66034bd723\n)\nif(MSVC)\n    set(gtest_force_shared_crt ON CACHE BOOL \"Use the same runtime as the test\" FORCE)\nendif()\nFetchContent_MakeAvailable(googletest)\n\nenable_testing()\nadd_executable(percent_tests percent_tests.cpp)\ntarget_compile_features(percent_tests PRIVATE cxx_std_20)\ntarget_link_libraries(percent_tests PRIVATE GTest::gtest_main)\ninclude(GoogleTest)\ngtest_discover_tests(percent_tests)"
+        },
+        {
+          "type": "text",
+          "text": "percent_tests.cpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <gtest/gtest.h>\n#include <optional>\n\nstd::optional<int> percentage(int value) noexcept {\n    if (value < 0 || value > 100) return std::nullopt;\n    return value;\n}\n\nTEST(Percentage, AcceptsBoundaries) {\n    const auto lower = percentage(0);\n    const auto upper = percentage(100);\n    ASSERT_TRUE(lower.has_value());\n    ASSERT_TRUE(upper.has_value());\n    EXPECT_EQ(*lower, 0);\n    EXPECT_EQ(*upper, 100);\n}\n\nTEST(Percentage, AcceptsInterior) {\n    const auto value = percentage(37);\n    ASSERT_TRUE(value.has_value());\n    EXPECT_EQ(*value, 37);\n}\n\nTEST(Percentage, RejectsOutside) {\n    EXPECT_FALSE(percentage(-1).has_value());\n    EXPECT_FALSE(percentage(101).has_value());\n}"
+        },
+        {
+          "type": "text",
+          "text": "Этот учебный проект загружает закреплённый коммит GoogleTest через FetchContent. Для первой сборки нужен Git и доступ к репозиторию либо локальная копия указанного коммита, заданная через FETCHCONTENT_SOURCE_DIR_GOOGLETEST. Для Visual Studio ниже используется многоконфигурационный генератор. gtest_main предоставляет main, а gtest_discover_tests регистрирует отдельные сценарии в CTest."
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "cmake -S . -B build\ncmake --build build --config Debug\nctest --test-dir build -C Debug --output-on-failure\ncmake --build build --config Release\nctest --test-dir build -C Release --output-on-failure"
+        },
+        {
+          "type": "text",
+          "text": "Ожидаются три успешных сценария в каждой конфигурации. CTest показывает, какой сценарий завершился неудачей, а GoogleTest печатает проверенное выражение и фактические данные. Размещать независимые случаи отдельно полезно, чтобы сбой одного не скрывал результаты других. В реальном проекте тестовая цель может линковаться с библиотекой реализации, но в учебном примере функция находится в том же файле, чтобы проверить сам механизм."
+        },
+        {
+          "type": "text",
+          "text": "Обнаружение тестов само запускает тестовую программу. При сбое в этом шаге смотри его диагностический вывод отдельно от компиляции. В проверенной связке CMake 4.3.1 и GoogleTest 1.17 на Windows путь к папке сборки с кириллицей вызвал ошибку при записи файла обнаружения. Повторный запуск в чистой папке с путём из ASCII-символов обошёл эту проблему."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Воспроизведи ошибку на верхней границе",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В отдельной копии замени проверку value > 100 на value >= 100. Запусти набор тестов. Определи, какая проверка остановит сценарий, и проверь, что остальные сценарии всё ещё отображаются отдельно."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Теперь процент 100 становится отсутствующим. Для него в тесте стоит фатальная проверка до разыменования."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Упадёт Percentage.AcceptsBoundaries при ASSERT_TRUE(upper.has_value()). Проверка немедленно завершит этот тест, поэтому пропускаются оба следующих EXPECT_EQ: и для lower, и для upper. Середина и недопустимые значения по-прежнему проходят. Верни строгое сравнение, чтобы восстановить контракт включённой границы."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-cmake",
+            "cpp-exit-codes",
+            "cpp-compilers",
+            "cpp-std17"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "GoogleTest · CMake Quickstart",
+              "url": "https://google.github.io/googletest/quickstart-cmake.html"
+            },
+            {
+              "label": "GoogleTest · справочник проверок",
+              "url": "https://google.github.io/googletest/reference/assertions.html"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
