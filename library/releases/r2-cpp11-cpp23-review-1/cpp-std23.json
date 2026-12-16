@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-cpp11-cpp23-review-1",
+  "topicId": "cpp-std23",
+  "sections": [
+    {
+      "id": "choose-result",
+      "title": "Когда отсутствие результата требует причины",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе C++17 optional отделял отсутствие измерения от нулевого результата. При чтении настроек нужно различать пустой ввод, ошибку записи и значение вне диапазона. expected<T, E> содержит либо успешное значение T, либо ошибку E. Вызывающий код сначала проверяет, какая альтернатива активна, затем читает значение или причину."
+        },
+        {
+          "type": "table",
+          "caption": "Некоторые возможности C++23 по применению",
+          "columns": [
+            "Средство",
+            "Для чего"
+          ],
+          "rows": [
+            [
+              "std::expected",
+              "Отдельные типы для успешного результата и причины неудачи."
+            ],
+            [
+              "Новые ranges-адаптеры, например views::chunk",
+              "Разбить диапазон на соседние группы без обязательного копирования элементов."
+            ],
+            [
+              "std::print и std::println",
+              "Вывести форматированный текст напрямую в поддерживаемой библиотеке."
+            ],
+            [
+              "std::move_only_function",
+              "Хранить перемещаемую операцию, например замыкание с unique_ptr."
+            ],
+            [
+              "if consteval и явный параметр объекта",
+              "Выделить вычисление в контексте константы либо выразить объект как параметр метода."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Назначение стандарта и уровень поддержки библиотеки проверяются отдельно. Для переносимого проекта проверяй доступность выбранного режима и нужные макросы возможностей, например __cpp_lib_expected и __cpp_lib_ranges_chunk. Программа ниже использует именно expected и views::chunk."
+        }
+      ]
+    },
+    {
+      "id": "pipeline",
+      "title": "От разбора записи до последнего неполного блока",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "parseRate принимает целое десятичное число от 1 до 120 без пробелов. Для int функция from_chars не принимает начальный плюс. Начальный минус может быть разобран как часть числа, но отрицательное значение затем отклоняется проверкой диапазона. from_chars сообщает, где закончился разбор, и отдельно возвращает код ошибки. Если одновременно есть лишний хвост и переполнение, этот код сначала проверяет хвост и возвращает syntax. Успешные числа собираются во владеющий vector, ошибки печатаются, затем chunk(2) проходит по числам парами, сохраняя последнюю неполную группу."
+        },
+        {
+          "type": "table",
+          "caption": "Состояние для последовательности входных строк",
+          "columns": [
+            "Строка",
+            "Разбор",
+            "Вектор успешных значений"
+          ],
+          "rows": [
+            [
+              "12",
+              "Значение 12.",
+              "[12]"
+            ],
+            [
+              "пустая строка",
+              "Ошибка empty.",
+              "[12]"
+            ],
+            [
+              "7x",
+              "Ошибка syntax из-за хвоста.",
+              "[12]"
+            ],
+            [
+              "70",
+              "Значение 70.",
+              "[12, 70]"
+            ],
+            [
+              "999",
+              "Вне диапазона 1–120.",
+              "[12, 70]"
+            ],
+            [
+              "5",
+              "Значение 5.",
+              "[12, 70, 5]"
+            ]
+          ]
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <charconv>\n#include <expected>\n#include <iostream>\n#include <ranges>\n#include <sstream>\n#include <string>\n#include <string_view>\n#include <system_error>\n#include <vector>\n\nenum class Error { empty, syntax, range };\n\nstd::expected<int, Error> parseRate(std::string_view text) {\n    if (text.empty()) return std::unexpected(Error::empty);\n    int number = 0;\n    const char* end = text.data() + text.size();\n    const auto [stop, error] = std::from_chars(text.data(), end, number);\n    if (stop != end || error == std::errc::invalid_argument)\n        return std::unexpected(Error::syntax);\n    if (error == std::errc::result_out_of_range || number < 1 || number > 120)\n        return std::unexpected(Error::range);\n    return number;\n}\n\nstd::string_view label(Error error) {\n    switch (error) {\n    case Error::empty: return \"empty\";\n    case Error::syntax: return \"syntax\";\n    case Error::range: return \"range\";\n    }\n    return \"unknown\";\n}\n\nint main() {\n    const std::string_view input[]{\"12\", \"\", \"7x\", \"70\", \"999\", \"5\"};\n    std::vector<int> valid;\n    std::ostringstream out;\n    for (const auto text : input) {\n        const auto result = parseRate(text);\n        if (result) valid.push_back(*result);\n        else out << \"error: \" << label(result.error()) << '\\n';\n    }\n    for (auto block : valid | std::views::chunk(2)) {\n        out << \"batch:\";\n        for (const int value : block) out << ' ' << value;\n        out << '\\n';\n    }\n    const auto huge = parseRate(\"9999999999999999999999999\");\n    const auto spaced = parseRate(\" 1\");\n    if (huge || huge.error() != Error::range || spaced || spaced.error() != Error::syntax ||\n        valid != std::vector<int>{12, 70, 5}) return 1;\n    const auto text = out.str();\n    if (text != \"error: empty\\nerror: syntax\\nerror: range\\nbatch: 12 70\\nbatch: 5\\n\")\n        return 1;\n    std::cout << text;\n}"
+        },
+        {
+          "type": "text",
+          "text": "Разыменовывай expected после проверки наличия значения; читай error() только в состоянии ошибки. value() при ошибке выбрасывает исключение. Для chunk размер группы должен быть положительным. При пустом векторе групп нет. Представление в примере ссылается на valid, поэтому вектор должен жить и сохранять допустимость итераторов до конца обхода. Тип ошибки не обязан быть строкой: enum упрощает обработку и оставляет формат сообщения вызывающему коду."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Проверь границу и неполную группу",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Для входов [\"1\", \"0\", \"120\", \"121\", \"-3\", \"6\"] классифицируй результаты и напиши вывод блоков chunk(2). Затем замени размер блока на 3 и реши, изменятся ли ошибки."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Границы 1 и 120 включены. В блоки попадают только успешно разобранные значения. Последний блок может быть короче заданного размера."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Успешные числа 1, 120 и 6. Для 0, 121 и −3 результат range. При размере 2 блоки [1, 120] и [6]. При размере 3 один блок [1, 120, 6]. Порядок и причины ошибок остаются прежними: группировка начинается после разбора."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-std17",
+            "cpp-std20",
+            "cpp-exceptions",
+            "cpp-std11"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · expected",
+              "url": "https://eel.is/c++draft/expected.syn"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · chunk_view",
+              "url": "https://eel.is/c++draft/range.chunk"
+            },
+            {
+              "label": "Документация Microsoft · выбор режима стандарта",
+              "url": "https://learn.microsoft.com/en-us/cpp/build/reference/std-specify-language-standard-version"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

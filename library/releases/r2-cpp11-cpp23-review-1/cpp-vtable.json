@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-cpp11-cpp23-review-1",
+  "topicId": "cpp-vtable",
+  "sections": [
+    {
+      "id": "dispatch",
+      "title": "Как отличить статический тип от динамического",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "При обычном вызове виртуального метода через базовую ссылку статический тип задаёт доступный интерфейс, а фактический объект определяет окончательное переопределение. В примере ref имеет статический тип const View&, но ссылается на базовый подобъект внутри Detail. Поэтому ref.render() выполняет Detail::render. Одноимённый невиртуальный метод выбирается по типу выражения: ref.kind() выполняет View::kind."
+        },
+        {
+          "type": "table",
+          "caption": "Detail detail и const View& ref = detail",
+          "columns": [
+            "Выражение",
+            "Как выбирается функция",
+            "Результат"
+          ],
+          "rows": [
+            [
+              "ref.render()",
+              "Виртуальный вызов через базовую ссылку.",
+              "detail render"
+            ],
+            [
+              "ref.kind()",
+              "Невиртуальный вызов через View.",
+              "base kind"
+            ],
+            [
+              "ref.View::render()",
+              "Явно квалифицированный вызов View подавляет виртуальную диспетчеризацию.",
+              "base render"
+            ],
+            [
+              "View slice = detail; slice.render()",
+              "Создан самостоятельный View, производная часть не копируется.",
+              "base render"
+            ]
+          ]
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <string_view>\n\nstruct View {\n    virtual ~View() = default;\n    virtual std::string_view render() const noexcept { return \"base render\"; }\n    std::string_view kind() const noexcept { return \"base kind\"; }\n};\n\nstruct Detail : View {\n    std::string_view render() const noexcept override { return \"detail render\"; }\n    std::string_view kind() const noexcept { return \"detail kind\"; }\n};\n\nint main() {\n    const Detail detail;\n    const View& ref = detail;\n    const View slice = detail;\n    const auto dynamic = ref.render();\n    const auto staticCall = ref.kind();\n    const auto qualified = ref.View::render();\n    const auto sliced = slice.render();\n    if (dynamic != \"detail render\" || staticCall != \"base kind\" ||\n        qualified != \"base render\" || sliced != \"base render\") return 1;\n    std::cout << dynamic << '\\n' << staticCall << '\\n' << qualified << '\\n' << sliced << '\\n';\n}"
+        }
+      ]
+    },
+    {
+      "id": "table-model",
+      "title": "Как компилятор может реализовать виртуальный вызов",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Упрощённая модель для одиночного наследования: виртуальной функции соответствует позиция в таблице, а полиморфный подобъект содержит служебный указатель на подходящую таблицу. Для View позиция render ведёт к View::render; для подобъекта View внутри Detail — к Detail::render. При косвенном вызове программа может прочитать служебный указатель, найти позицию и вызвать адрес из таблицы."
+        },
+        {
+          "type": "text",
+          "text": "C++ задаёт наблюдаемое поведение виртуального вызова. Расположение указателей и таблиц относится к ABI. Даже в конкретном ABI сложные иерархии могут использовать несколько таблиц и корректировать this. Учебная модель не даёт универсального смещения поля, размера объекта или индекса функции. Если компилятор способен определить реализацию заранее, он может заменить косвенный вызов прямым и встроить тело. Наличие virtual само по себе не даёт точного замера стоимости."
+        }
+      ]
+    },
+    {
+      "id": "construction-dispatch",
+      "title": "Почему база не вызывает переопределение ещё не построенного объекта",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Для вызова виртуального метода на самом строящемся или разрушающемся объекте во время работы конструктора или деструктора выбирается окончательное переопределение в классе этого конструктора или деструктора. Пока выполняется конструктор Base, часть Derived ещё не построена. Когда выполняется деструктор Base, производная часть уже прошла свой этап разрушения. В обоих случаях hook() ниже использует Base."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <array>\n#include <cstddef>\n#include <iostream>\n#include <string_view>\n\nstruct Trace {\n    std::array<std::string_view, 4> names{};\n    std::size_t count = 0;\n    void add(std::string_view value) noexcept {\n        if (count < names.size()) names[count++] = value;\n    }\n};\n\nstruct Base {\n    Trace& trace;\n    explicit Base(Trace& log) : trace(log) { trace.add(hook()); }\n    virtual ~Base() { trace.add(hook()); }\n    virtual std::string_view hook() const noexcept { return \"base\"; }\n};\n\nstruct Derived final : Base {\n    explicit Derived(Trace& log) : Base(log) { trace.add(hook()); }\n    ~Derived() override { trace.add(hook()); }\n    std::string_view hook() const noexcept override { return \"derived\"; }\n};\n\nint main() {\n    Trace trace;\n    { const Derived field(trace); }\n    const std::array<std::string_view, 4> expected{\"base\", \"derived\", \"derived\", \"base\"};\n    if (trace.count != expected.size() || trace.names != expected) return 1;\n    for (const auto event : trace.names) std::cout << event << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Журнал хранится отдельно и переживает объект. В примере виртуальный hook базы имеет обычную реализацию. Вызов чистого виртуального метода для строящегося или разрушающегося объекта из конструктора или деструктора, где диспетчеризация привела бы к чистому базовому методу, даёт неопределённое поведение."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Проследи вызов до и после срезки",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Сравни две функции: одна принимает const View&, другая View по значению. Обе вызывают render() аргумента. Передай в них Detail и предскажи результат. Затем укажи, какая реализация будет вызвана из конструктора Base в отдельном примере."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Ссылка сохраняет фактический объект. Параметр по значению является новым объектом View. В конструкторе посмотри на класс, конструктор которого сейчас выполняется."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "По ссылке получается detail render. По значению получается base render: производная часть срезана. В конструкторе Base выбирается Base::hook даже тогда, когда конструируется базовая часть будущего Derived."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-inheritance",
+            "cpp-ctor-dtor",
+            "cpp-casts"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · виртуальные функции",
+              "url": "https://eel.is/c++draft/class.virtual"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · конструирование и уничтожение",
+              "url": "https://eel.is/c++draft/class.cdtor"
+            },
+            {
+              "label": "Спецификация Itanium C++ ABI · layout виртуальных таблиц",
+              "url": "https://itanium-cxx-abi.github.io/cxx-abi/abi.html#vtable"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

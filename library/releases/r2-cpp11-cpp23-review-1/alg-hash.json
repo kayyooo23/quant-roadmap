@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-cpp11-cpp23-review-1",
+  "topicId": "alg-hash",
+  "sections": [
+    {
+      "id": "keys-and-slots",
+      "title": "Почему одинаковая начальная ячейка ещё не означает одинаковый ключ",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Задача Contains Duplicate из сохранившейся практики использует таблицу с открытой адресацией. Для учебного разбора упростим хеш: восемь ячеек, стартовая позиция для неотрицательного ключа k равна k % 8. Ключи 6, 14 и 22 стартуют на индексе 6. Для ответа на вопрос о повторе нужно сравнить ключи, а не только их стартовые позиции."
+        },
+        {
+          "type": "table",
+          "caption": "Линейное пробирование с переходом через край",
+          "columns": [
+            "Операция",
+            "Просмотр ячеек",
+            "Результат"
+          ],
+          "rows": [
+            [
+              "Вставить 6",
+              "6 пуста.",
+              "6 → 6"
+            ],
+            [
+              "Вставить 14",
+              "6 занята ключом 6, 7 пуста.",
+              "7 → 14"
+            ],
+            [
+              "Вставить 22",
+              "6 и 7 заняты, после 7 идёт 0.",
+              "0 → 22"
+            ],
+            [
+              "Найти 14",
+              "На 6 лежит другой ключ, на 7 совпадение.",
+              "Найден 14."
+            ],
+            [
+              "Найти 30",
+              "На 6, 7, 0 лежат другие ключи, 1 пуста.",
+              "Ключ отсутствует."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "В открытой адресации каждый ключ лежит непосредственно в массиве. После столкновения алгоритм пробует другие позиции по правилу, общему для вставки и поиска. В таблице с цепочками корзина содержит группу элементов: 6, 14 и 22 можно сравнить внутри одной корзины. Учебная открытая адресация ниже описывает один способ построения хеш-таблицы. Из интерфейса std::unordered_map нельзя делать вывод, что его коллизии обрабатываются этим способом."
+        }
+      ]
+    },
+    {
+      "id": "deletion",
+      "title": "Удаление не должно оборвать чужой путь поиска",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Сотри 14 из ячейки 7 и представь, что она стала обычной пустой. Поиск 22 начал бы с 6, остановился бы на 7 и ошибочно решил, что записи нет. Оставь пометку «удалено». Она разрешает продолжить поиск, а при вставке её можно занять заново после проверки, что искомый ключ не находится дальше. На ячейке, которая оставалась пустой с последней перестройки, поиск может остановиться: вставка дошла бы до неё и заняла бы её раньше, чем проверила следующие позиции."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <array>\n#include <cassert>\n#include <cstddef>\n#include <iostream>\n#include <optional>\n\nclass Table {\n    enum class State { empty, used, removed };\n    struct Cell { int key = 0; State state = State::empty; };\n    std::array<Cell, 8> cells{};\n\n    std::size_t start(int key) const {\n        return static_cast<unsigned>(key) % cells.size();\n    }\n\npublic:\n    std::optional<std::size_t> find(int key) const {\n        for (std::size_t probe = 0; probe < cells.size(); ++probe) {\n            const auto i = (start(key) + probe) % cells.size();\n            if (cells[i].state == State::empty) break;\n            if (cells[i].state == State::used && cells[i].key == key) return i;\n        }\n        return std::nullopt;\n    }\n\n    bool insert(int key) {\n        if (find(key)) return false;\n        for (std::size_t probe = 0; probe < cells.size(); ++probe) {\n            auto& cell = cells[(start(key) + probe) % cells.size()];\n            if (cell.state != State::used) {\n                cell = Cell{key, State::used};\n                return true;\n            }\n        }\n        return false;\n    }\n\n    bool erase(int key) {\n        const auto i = find(key);\n        if (!i) return false;\n        cells[*i].state = State::removed;\n        return true;\n    }\n};\n\nint main() {\n    Table table;\n    [[maybe_unused]] const bool inserted6 = table.insert(6);\n    [[maybe_unused]] const bool inserted14 = table.insert(14);\n    [[maybe_unused]] const bool inserted22 = table.insert(22);\n    assert(inserted6 && inserted14 && inserted22);\n    std::cout << \"slots: \" << table.find(6).value() << ' '\n              << table.find(14).value() << ' ' << table.find(22).value() << '\\n';\n    [[maybe_unused]] const bool erased14 = table.erase(14);\n    assert(erased14);\n    [[maybe_unused]] const bool insertedDuplicate = table.insert(22);\n    assert(!insertedDuplicate);\n    assert(!table.find(14));\n    std::cout << \"22 after erasing 14: \" << table.find(22).value() << '\\n';\n    [[maybe_unused]] const bool inserted30 = table.insert(30);\n    assert(inserted30);\n    std::cout << \"30 reuses slot: \" << table.find(30).value() << '\\n';\n    for (const int key : {1, 2, 3, 4, 5}) {\n        [[maybe_unused]] const bool inserted = table.insert(key);\n        assert(inserted);\n    }\n    [[maybe_unused]] const bool insertedWhenFull = table.insert(100);\n    assert(!insertedWhenFull);\n    std::cout << \"full table lookup ends: \" << !table.find(100) << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "В примере ёмкость фиксирована, а проход ограничен восемью ячейками. В настоящей таблице учитывай долю заполнения α = число живых записей / число ячеек и число пометок удаления. При хорошем распределении и контролируемой загрузке ожидаемое число проб может быть постоянным. Кластеры и слабый хеш удлиняют проход вплоть до O(n) при ёмкости порядка n. При перестройке записи пересчитывают позиции для новой ёмкости, а отметки удалений можно убрать. Даже при хорошем распределении эта отдельная операция должна обработать все живые записи."
+        }
+      ]
+    },
+    {
+      "id": "applications",
+      "title": "Что хранить в таблице при поиске дополнения",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Сохранённое решение Two Sum проходит по парам и даёт полезную исходную точку. Для нового варианта с хеш-таблицей при чтении x проверь, встречалось ли target − x, и только потом сохрани индекс x. Тогда один индекс не используется дважды. Таблица хранит ключ → предыдущий индекс, а порядок обхода задаёт исходный массив. При дубликатах запрос [4, 4], цель 8, на первом шаге не находит ничего, на втором находит сохранённый индекс 0. Для арифметики дополнения также нужна проверка диапазона либо более широкий тип."
+        },
+        {
+          "type": "text",
+          "text": "Самостоятельно. После вставки 6, 14 и 22 удали 6. Запиши последовательность проб при повторной вставке 22 и при новой вставке 38. Укажи итоговую позицию 38."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка к последовательности проб",
+          "answer": "Сначала проверь, нет ли искомого значения за удалённой ячейкой. Свободное место для новой записи выбирай после этой проверки."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор последовательности проб",
+          "answer": "Поиск дубликата 22 проходит через пометку на 6, ключ 14 в ячейке 7 и находит 22 в ячейке 0. Для 38 дубликата нет, поэтому можно использовать помеченную ячейку 6."
+        },
+        {
+          "type": "question",
+          "prompt": "Чем различается пустая корзина при цепочках и удалённая ячейка при линейном пробировании?",
+          "answer": "Цепочка полностью хранится внутри одной корзины. Её опустошение ничего не говорит о других корзинах. В открытой адресации место после коллизии может находиться дальше, поэтому пометка удаления сохраняет путь поиска."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-unordered-map",
+            "alg-complexity",
+            "alg-two-pointers"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Сохранённое решение 217 · открытая адресация",
+              "url": "https://github.com/kayyooo23/cpp-practice/blob/774141d16ca7dadc9417c9ff401ace62ba921d8c/leetcode/arrays_and_hashing/217_contains_duplicate.cpp"
+            },
+            {
+              "label": "Сохранённое решение 1 · перебор пар",
+              "url": "https://github.com/kayyooo23/cpp-practice/blob/70587757555d4afedc0b07b4b7fbb824ef9099e3/leetcode/arrays_and_hashing/1_two_sum.cpp"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

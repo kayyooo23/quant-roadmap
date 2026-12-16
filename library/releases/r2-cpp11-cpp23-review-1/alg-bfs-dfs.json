@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-cpp11-cpp23-review-1",
+  "topicId": "alg-bfs-dfs",
+  "sections": [
+    {
+      "id": "graph-model",
+      "title": "Что именно обходят BFS и DFS",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Продолжим пример из главы о стеке и очереди. В графе без весов есть рёбра A–B, A–C, B–D, C–D, D–E и вершина F без соседей. Список смежности перечисляет соседей каждой вершины. Для неориентированного ребра A–B добавь B в список A и A в список B. Если ребро направлено только из A в B, обратную запись не добавляй."
+        },
+        {
+          "type": "text",
+          "text": "И BFS, и DFS из A посещают только достижимые вершины. Для защиты от циклов сохраняют факт обнаружения вершины. В BFS отмечай вершину при добавлении в очередь, в рекурсивном DFS — при входе в вызов. Для обхода всего графа после A запусти тот же алгоритм из каждой ещё не отмеченной вершины, сохраняя общую разметку."
+        },
+        {
+          "type": "question",
+          "prompt": "В случае неориентированного графа что означает каждый новый запуск?",
+          "answer": "Он открывает ещё одну компоненту связности. В нашем графе после обхода из A остаётся F. Для ориентированного графа такой цикл даёт лес обхода. Его деревья не обязаны быть компонентами сильной связности."
+        }
+      ]
+    },
+    {
+      "id": "breadth-depth",
+      "title": "Очередь сохраняет слой, стек вызовов — незавершённую ветвь",
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Начинаем с A; соседи идут в порядке букв",
+          "columns": [
+            "Этап",
+            "BFS: очередь после шага",
+            "DFS: что происходит"
+          ],
+          "rows": [
+            [
+              "A",
+              "B, C",
+              "Из A идём к первому соседу B."
+            ],
+            [
+              "B",
+              "C, D",
+              "Из B идём к D, пропуская уже посещённую A."
+            ],
+            [
+              "Развилка",
+              "После C остаётся D. C не добавляет D второй раз.",
+              "Из D идём к C. У C нет новых соседей; возвращаемся к D."
+            ],
+            [
+              "D",
+              "После D в очереди E.",
+              "Из D посещаем E, затем возвращаемся по вызовам к A."
+            ],
+            [
+              "Конец",
+              "Порядок A B C D E.",
+              "Порядок первого посещения A B D C E. F недостижима."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "BFS сначала обрабатывает вершины с расстоянием d, потом d+1, потому что новые соседи добавляются в конец очереди. Каждое ребро равно одному шагу, поэтому первое обнаружение даёт кратчайшее расстояние в рёбрах. Вызов DFS возвращается после просмотра всех соседей вершины и завершения рекурсивных вызовов для новых соседей. Уже отмеченные вершины пропускаются. Дерево DFS подходит для проверки достижимости, но путь по его предкам может быть длиннее кратчайшего. Например, C в DFS достигается через A–B–D–C, хотя в графе есть ребро A–C."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cstddef>\n#include <iostream>\n#include <queue>\n#include <string_view>\n#include <vector>\n\nusing Graph = std::vector<std::vector<std::size_t>>;\n\nstruct Breadth { std::vector<int> distance; std::vector<std::size_t> order; };\n\nBreadth bfs(const Graph& graph, std::size_t start) {\n    Breadth result{std::vector<int>(graph.size(), -1), {}};\n    std::queue<std::size_t> queue;\n    result.distance[start] = 0;\n    queue.push(start);\n    while (!queue.empty()) {\n        const auto current = queue.front();\n        queue.pop();\n        result.order.push_back(current);\n        for (const auto next : graph[current]) {\n            if (result.distance[next] != -1) continue;\n            result.distance[next] = result.distance[current] + 1;\n            queue.push(next);\n        }\n    }\n    return result;\n}\n\nvoid dfs(const Graph& graph, std::size_t current, std::vector<bool>& seen,\n         std::vector<std::size_t>& order) {\n    seen[current] = true;\n    order.push_back(current);\n    for (const auto next : graph[current])\n        if (!seen[next]) dfs(graph, next, seen, order);\n}\n\nvoid printOrder(std::string_view label, const std::vector<std::size_t>& order) {\n    constexpr std::string_view names = \"ABCDEF\";\n    std::cout << label;\n    for (const auto vertex : order) std::cout << ' ' << names[vertex];\n    std::cout << '\\n';\n}\n\nint main() {\n    const Graph graph{{1, 2}, {0, 3}, {0, 3}, {1, 2, 4}, {3}, {}};\n    const auto breadth = bfs(graph, 0);\n    std::vector<bool> seen(graph.size(), false);\n    std::vector<std::size_t> depth;\n    dfs(graph, 0, seen, depth);\n    if (breadth.order != std::vector<std::size_t>{0, 1, 2, 3, 4} ||\n        depth != std::vector<std::size_t>{0, 1, 3, 2, 4} ||\n        breadth.distance != std::vector<int>{0, 1, 1, 2, 3, -1} || seen[5]) return 1;\n    printOrder(\"BFS:\", breadth.order);\n    printOrder(\"DFS:\", depth);\n    std::cout << \"distance to C: \" << breadth.distance[2] << '\\n';\n    std::cout << \"F reachable: \" << seen[5] << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Предусловия примера: граф без весов, старт и индексы соседей допустимы, расстояния в рёбрах помещаются в int. Строка имён в выводе относится к данному графу. При списках смежности посещение каждого ребра ограничено постоянным числом раз, суммарное время O(V+E), память сверх графа O(V). Глубина рекурсии DFS может стать линейной, например на длинной цепочке. Для больших графов можно использовать явный стек кадров, хранящий вершину и позицию следующего соседа. Это сохраняет порядок рекурсивного обхода при одинаковом порядке соседей."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Измени порядок и направление ребра",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В графе выше в списке A переставь C перед B. Выпиши порядки BFS и DFS. Затем замени E–D на направленное D→E и ответь, какие вершины достижимы из E."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "BFS выбирает C раньше B, но расстояния не меняет. DFS продолжает первую ветвь до конца. Для последнего вопроса посмотри, есть ли исходящие рёбра из E."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "BFS: A C B D E. DFS: A C D B E. При направлении D→E из E достижима только сама E; из A она по-прежнему достижима."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "alg-stack-queue",
+            "alg-shortest",
+            "alg-complexity"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Принятая глава Roadmap · очередь и обход слоями",
+              "url": "https://kayyooo23.github.io/quant-roadmap/#library/alg-stack-queue/layers"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-cpp11-cpp23-review-1",
+  "topicId": "cpp-multi-inherit",
+  "sections": [
+    {
+      "id": "roles",
+      "title": "Один объект выполняет две независимые роли",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе о наследовании разные объекты работали через интерфейс Step. Теперь один объект выполняет сразу две роли: Storage можно читать как Readable и изменять как Writable. У Storage два различных базовых подобъекта. Преобразование указателя к одной из баз выбирает нужный подобъект и может изменить значение адреса. Расположение подобъектов и величину смещения определяет реализация."
+        },
+        {
+          "type": "text",
+          "text": "Две ссылки в примере получают разные наборы методов, но обращаются к одному Storage. Если базовые классы имеют методы с одинаковым именем и ни один не перекрывает поиск имён другого, неквалифицированное имя может оказаться неоднозначным. При намеренном выборе можно указать BaseA::name или BaseB::name. Даже с разными именами контрактов лучше использовать несколько баз, когда объект действительно должен поддерживать обе роли через подстановку. Если объект только использует два компонента, обычно достаточно композиции."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n\nstruct Readable {\n    virtual ~Readable() = default;\n    virtual int read() const noexcept = 0;\n};\n\nstruct Writable {\n    virtual ~Writable() = default;\n    virtual void write(int value) noexcept = 0;\n};\n\nclass Storage final : public Readable, public Writable {\n    int data = 0;\npublic:\n    int read() const noexcept override { return data; }\n    void write(int value) noexcept override { data = value; }\n};\n\nint main() {\n    Storage storage;\n    const Readable& reader = storage;\n    Writable& writer = storage;\n    const auto before = reader.read();\n    writer.write(7);\n    const auto after = reader.read();\n    if (before != 0 || after != 7) return 1;\n    std::cout << \"before: \" << before << \"\\nafter: \" << after << '\\n';\n}"
+        }
+      ]
+    },
+    {
+      "id": "diamond",
+      "title": "Почему ромб может содержать два базовых счётчика",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В обычном ромбе Left и Right отдельно наследуют Counter, а Plain наследует Left и Right. Внутри Plain есть два Counter. Прямое преобразование Plain& в Counter& неоднозначно, потому что можно пойти по двум ветвям. Преобразуй сначала к Left или Right, если оба счётчика действительно должны быть отдельными."
+        },
+        {
+          "type": "table",
+          "caption": "Два способа построить ромб",
+          "columns": [
+            "Действие",
+            "Обычная база",
+            "Виртуальная база"
+          ],
+          "rows": [
+            [
+              "Создаём объект",
+              "Left строит свой Counter(1), Right — свой Counter(2).",
+              "Наиболее производный Shared строит один Counter(9)."
+            ],
+            [
+              "Пишем через левую ветвь",
+              "Меняется только счётчик Left.",
+              "Меняется общий Counter."
+            ],
+            [
+              "Читаем через правую ветвь",
+              "Считаем прежнее значение Right.",
+              "Получаем новое значение общего Counter."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Если обе ветви наследуют Counter виртуально, в полном объекте у них один виртуальный базовый подобъект. Его инициализирует наиболее производный класс Shared, причём виртуальные базы строятся раньше обычных прямых баз. Инициализатор Counter в SharedLeft сработает при создании самостоятельного SharedLeft, но в составе Shared действует инициализатор из Shared. virtual в объявлении базового класса управляет разделением подобъекта. virtual у функции управляет выбором реализации при вызове."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n\nstruct Counter {\n    int value;\n    explicit Counter(int initial) noexcept : value(initial) {}\n};\n\nstruct Left : Counter { Left() : Counter(1) {} };\nstruct Right : Counter { Right() : Counter(2) {} };\nstruct Plain : Left, Right {};\n\nstruct SharedLeft : virtual Counter { SharedLeft() : Counter(1) {} };\nstruct SharedRight : virtual Counter { SharedRight() : Counter(2) {} };\nstruct Shared : SharedLeft, SharedRight { Shared() : Counter(9) {} };\n\nint main() {\n    Plain plain;\n    Counter& plainLeft = static_cast<Left&>(plain);\n    Counter& plainRight = static_cast<Right&>(plain);\n    if (&plainLeft == &plainRight || plainLeft.value != 1 || plainRight.value != 2) return 1;\n    plainLeft.value = 6;\n\n    SharedLeft standalone;\n    Shared shared;\n    Counter& sharedLeft = static_cast<SharedLeft&>(shared);\n    Counter& sharedRight = static_cast<SharedRight&>(shared);\n    Counter& unambiguous = shared;\n    if (standalone.value != 1 || &sharedLeft != &sharedRight ||\n        &unambiguous != &sharedLeft || sharedRight.value != 9) return 1;\n    sharedLeft.value = 6;\n    if (plainRight.value != 2 || sharedRight.value != 6) return 1;\n    std::cout << \"plain: \" << plainLeft.value << ' ' << plainRight.value << '\\n';\n    std::cout << \"shared: \" << sharedLeft.value << ' ' << sharedRight.value << '\\n';\n}"
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Выбери, независимы ли данные ветвей",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "У объекта есть роли Writer и Reader. Для первой версии у них независимые числа операций, для второй — общий бюджет. Выбери обычный или виртуальный Counter для каждой версии. Затем предскажи, что произойдёт при удалении Counter(9) из конструктора Shared в программе выше."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Сначала реши, должны ли записи из обеих ролей менять одну ячейку. Посмотри, существует ли у Counter конструктор без аргументов."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Обычный ромб даёт независимые счётчики; виртуальный — один общий. В этом примере без Counter(9) Shared не скомпилируется: наиболее производный класс должен построить виртуальную базу, а у Counter нет конструктора по умолчанию. Если роли не нужны как базовые интерфейсы, общий бюджет проще выразить отдельным полем."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-inheritance",
+            "cpp-vtable",
+            "cpp-composition",
+            "cpp-ctor-dtor"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · множественное наследование",
+              "url": "https://eel.is/c++draft/class.mi"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · инициализация баз",
+              "url": "https://eel.is/c++draft/class.base.init"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
