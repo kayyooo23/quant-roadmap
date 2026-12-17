@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-input-expressions-review-1",
+  "topicId": "alg-linked-list",
+  "sections": [
+    {
+      "id": "chain",
+      "title": "Что в списке хранит значение и что хранит положение",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В односвязном списке head указывает на первый узел, а каждый узел хранит значение и next. После последнего next пуст. Узлы могут лежать в разных местах памяти: чтобы пройти к k-му элементу, следуем по k связям. У двусвязного списка есть и связь с предыдущим узлом, поэтому при готовой позиции можно двигаться назад и переназначать связи вокруг узла. Это требует памяти для дополнительного поля."
+        },
+        {
+          "type": "table",
+          "caption": "Из 4 → 7 → 9 делаем 4 → 5 → 9",
+          "columns": [
+            "Этап",
+            "Ссылка, которую меняем",
+            "Почему сохраняется хвост"
+          ],
+          "rows": [
+            [
+              "Вставить 5 после 4",
+              "Сначала next нового 5 получает прежнего соседа 7; затем next узла 4 становится 5.",
+              "До замены связи к 7 уже есть путь через 5."
+            ],
+            [
+              "Удалить 7",
+              "Связь next узла 5 перенаправляем на 9.",
+              "Старый узел 7 больше не нужен, а связь на 9 сохранена."
+            ],
+            [
+              "Удалить голову",
+              "Меняем head вместо next предшественника.",
+              "Позиция перед головой выражается самим head."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Если нужная связь уже найдена, вставка и удаление меняют постоянное число указателей. Поиск значения или позиции остаётся линейным. У односвязного списка для удаления произвольного узла нужна входящая связь, а не только адрес удаляемого узла. У двусвязного её можно получить через предыдущий узел. Для чтения по индексу vector обычно подходит лучше; список может пригодиться при частых операциях с уже известными узлами. Обход элементов vector использует непрерывную память, тогда как список может чаще обращаться к разным областям памяти."
+        }
+      ]
+    },
+    {
+      "id": "ownership",
+      "title": "Как перенести входящую связь и не потерять хвост",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В примере один владелец head держит первый узел, а уникальный next каждого узла держит следующий. В eraseFirst переменная incoming указывает на сам владеющий указатель: сначала на head, затем на next очередного узла. При совпадении сначала забираем удаляемый узел в victim, потом перемещаем его next обратно во входящую связь. После этого деструктор victim уничтожает только один узел."
+        },
+        {
+          "type": "text",
+          "text": "При развороте reversed держит уже обработанную часть, а head — остаток. Извлекаем голову остатка, сохраняем её прежнего соседа в head, затем присоединяем извлечённый узел перед reversed. Например, для 4 → 5 → 9 получаются пары «готово | остаток»: 4 | 5 → 9, затем 5 → 4 | 9, затем 9 → 5 → 4 | пусто. Порядок переноса сохраняет обе части на каждом шаге."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <memory>\n#include <utility>\n#include <vector>\n\nclass List {\n    struct Node {\n        explicit Node(int number) : value(number) {}\n        int value;\n        std::unique_ptr<Node> next;\n    };\n    std::unique_ptr<Node> head;\n\npublic:\n    List() = default;\n    ~List() { clear(); }\n    List(const List&) = delete;\n    List& operator=(const List&) = delete;\n    List(List&&) = delete;\n    List& operator=(List&&) = delete;\n\n    void pushFront(int value) {\n        auto added = std::make_unique<Node>(value);\n        added->next = std::move(head);\n        head = std::move(added);\n    }\n\n    bool eraseFirst(int value) {\n        auto* incoming = &head;\n        while (*incoming && (*incoming)->value != value)\n            incoming = &(*incoming)->next;\n        if (!*incoming) return false;\n        auto victim = std::move(*incoming);\n        *incoming = std::move(victim->next);\n        return true;\n    }\n\n    void reverse() noexcept {\n        std::unique_ptr<Node> reversed;\n        while (head) {\n            auto current = std::move(head);\n            head = std::move(current->next);\n            current->next = std::move(reversed);\n            reversed = std::move(current);\n        }\n        head = std::move(reversed);\n    }\n\n    void clear() noexcept {\n        while (head) {\n            auto removed = std::move(head);\n            head = std::move(removed->next);\n        }\n    }\n\n    std::vector<int> values() const {\n        std::vector<int> result;\n        for (const Node* pos = head.get(); pos; pos = pos->next.get())\n            result.push_back(pos->value);\n        return result;\n    }\n};\n\nint main() {\n    List list;\n    list.reverse();\n    const auto emptyErase = list.eraseFirst(4);\n    list.pushFront(9);\n    list.pushFront(7);\n    list.pushFront(5);\n    list.pushFront(4);\n    const auto middle = list.eraseFirst(7);\n    if (emptyErase || !middle || list.values() != std::vector<int>{4, 5, 9}) return 1;\n    list.reverse();\n    const auto reversed = list.values();\n    const auto first = list.eraseFirst(9);\n    const auto last = list.eraseFirst(4);\n    if (reversed != std::vector<int>{9, 5, 4} || !first || !last ||\n        list.values() != std::vector<int>{5}) return 1;\n    std::cout << \"reversed:\";\n    for (const auto value : reversed) std::cout << ' ' << value;\n    std::cout << \"\\nremaining: \" << list.values().front() << '\\n';\n    list.clear();\n    if (!list.values().empty()) return 1;\n    for (int i = 0; i < 100000; ++i) list.pushFront(i);\n    list.clear();\n    if (!list.values().empty()) return 1;\n    std::cout << \"clear: ok\\n\";\n}"
+        },
+        {
+          "type": "text",
+          "text": "Разворот и очистка проходят n узлов за O(n) времени и используют O(1) памяти сверх списка. clear разрывает next перед уничтожением каждого узла, поэтому очистка не создаёт рекурсивную цепочку деструкторов. values нужен только для проверки и печати и выделяет отдельный вектор. Удалённый узел прекращает существование: прежний указатель на него нельзя разыменовывать. Учебный класс сознательно запрещает копирование и перемещение, чтобы не скрывать отдельный контракт владения."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Вставь и удали по готовой позиции",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Пусть список 8 → 2 → 6, и тебе уже передана входящая владеющая связь, которая держит узел 2. Опиши порядок перемещений для вставки 5 перед 2, а затем для удаления 2. Как изменится алгоритм, если позиция 2 находится в голове?"
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Сначала сохрани старого владельца в next нового узла. При удалении перенеси следующий узел из временного владельца обратно в ту связь, которая держала удаляемый узел."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Перенеси входящего владельца 2 в next узла 5, затем поставь 5 во входящую связь. Для удаления 2 связь теперь находится в next узла 5. Забери 2 во временного владельца, перенеси 6 из его next обратно в next узла 5. Итог 8 → 5 → 6. Для головы те же операции начинаются с head."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-list",
+            "cpp-smart-ptr",
+            "alg-trees"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Принятая глава Roadmap · узлы и итераторы list",
+              "url": "https://kayyooo23.github.io/quant-roadmap/#library/cpp-list"
+            },
+            {
+              "label": "Принятая глава Roadmap · передача владения узлом",
+              "url": "https://kayyooo23.github.io/quant-roadmap/#library/alg-trees/replacement"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-input-expressions-review-1",
+  "topicId": "alg-stack-queue",
+  "sections": [
+    {
+      "id": "choice",
+      "title": "Выбери порядок извлечения по условию задачи",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "После добавления A, B и C стек вернёт C, B, A: последний добавленный выходит первым. Очередь вернёт A, B, C: первый добавленный выходит первым. Сначала сформулируй, какой объект должен обрабатываться следующим. Для вложенных скобок это последнее незакрытое открытие. Для обхода по расстоянию это самая старая ещё не обработанная вершина из очереди."
+        },
+        {
+          "type": "text",
+          "text": "Перед top(), front() или pop() проверь empty(). Затем скопируй нужное значение из top() у стека или front() у очереди и вызови pop(). Обе операции pop возвращают void. В очереди push() добавляет в конец. В этих задачах обычные операции на обоих адаптерах с контейнером по умолчанию занимают O(1)."
+        }
+      ]
+    },
+    {
+      "id": "nesting",
+      "title": "Стек хранит незакрытые уровни",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В сохранённой задаче Valid Parentheses последнюю открытую скобку закрывают первой. При открытии помещаем в стек ожидаемый закрывающий символ. При закрытии сверяем вершину и снимаем её. После обработки всего входа пустой стек означает, что незакрытых уровней не осталось."
+        },
+        {
+          "type": "table",
+          "caption": "Вход ([{}])",
+          "columns": [
+            "Символ",
+            "Стек после шага от дна к вершине"
+          ],
+          "rows": [
+            [
+              "(",
+              ")"
+            ],
+            [
+              "[",
+              ") ]"
+            ],
+            [
+              "{",
+              ") ] }"
+            ],
+            [
+              "}",
+              ") ]"
+            ],
+            [
+              "]",
+              ")"
+            ],
+            [
+              ")",
+              "пуст"
+            ]
+          ]
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cassert>\n#include <iostream>\n#include <stack>\n#include <string_view>\n\nbool validBrackets(std::string_view input) {\n    std::stack<char> expected;\n    for (const char c : input) {\n        switch (c) {\n        case '(': expected.push(')'); break;\n        case '[': expected.push(']'); break;\n        case '{': expected.push('}'); break;\n        case ')': case ']': case '}':\n            if (expected.empty() || expected.top() != c) return false;\n            expected.pop();\n            break;\n        default: return false;\n        }\n    }\n    return expected.empty();\n}\n\nint main() {\n    assert(validBrackets(\"\"));\n    assert(validBrackets(\"([{}])\"));\n    assert(!validBrackets(\"([)]\") && !validBrackets(\"]\") && !validBrackets(\"(()\"));\n    assert(!validBrackets(\"x\"));\n    std::cout << validBrackets(\"([{}])\") << ' ' << validBrackets(\"([)]\") << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "В ([)] символ ) закрывает более ранний уровень, пока [ ещё открыт. Общий баланс скобок может быть нулём, но вершина ожидала ]. Алгоритм просматривает до n символов и хранит столько символов, какова максимальная глубина вложения."
+        }
+      ]
+    },
+    {
+      "id": "layers",
+      "title": "Очередь удерживает слои расстояния",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Добавим новый пример. В графе без весов нужно найти минимальное число рёбер от A. У ребра ровно один шаг, поэтому всех соседей уже найденной вершины расстояния d помечаем расстоянием d+1 и добавляем в конец. Очередь обрабатывает вершины расстояния d до тех, что добавлены позже на d+1. Если бы использовался стек и отметка ставилась при первом посещении, более длинный путь мог бы прийти раньше короткого."
+        },
+        {
+          "type": "text",
+          "text": "Предусловия учебной функции: граф без весов, start и все индексы соседей допустимы для graph, расстояния в рёбрах помещаются в int. Для этой модели каждое ребро считается одним шагом."
+        },
+        {
+          "type": "table",
+          "caption": "Рёбра A–B, A–C, B–D, C–D, D–E; F изолирована",
+          "columns": [
+            "Взяли",
+            "Что добавили",
+            "Очередь после шага"
+          ],
+          "rows": [
+            [
+              "A (0)",
+              "B и C (1)",
+              "B, C"
+            ],
+            [
+              "B (1)",
+              "D (2)",
+              "C, D"
+            ],
+            [
+              "C (1)",
+              "D уже помечена.",
+              "D"
+            ],
+            [
+              "D (2)",
+              "E (3)",
+              "E"
+            ],
+            [
+              "E (3)",
+              "Новых вершин нет.",
+              "пусто"
+            ]
+          ]
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cassert>\n#include <cstddef>\n#include <iostream>\n#include <queue>\n#include <vector>\n\nstd::vector<int> distances(\n    const std::vector<std::vector<std::size_t>>& graph, std::size_t start) {\n    assert(start < graph.size());\n    std::vector<int> result(graph.size(), -1);\n    std::queue<std::size_t> pending;\n    result[start] = 0;\n    pending.push(start);\n    while (!pending.empty()) {\n        const auto current = pending.front();\n        pending.pop();\n        for (const auto next : graph[current]) {\n            if (result[next] != -1) continue;\n            result[next] = result[current] + 1;\n            pending.push(next);\n        }\n    }\n    return result;\n}\n\nint main() {\n    const std::vector<std::vector<std::size_t>> graph{\n        {1, 2}, {0, 3}, {0, 3}, {1, 2, 4}, {3}, {}\n    };\n    const auto result = distances(graph, 0);\n    assert((result == std::vector<int>{0, 1, 1, 2, 3, -1}));\n    for (std::size_t i = 0; i < result.size(); ++i)\n        std::cout << result[i] << (i + 1 == result.size() ? '\\n' : ' ');\n}"
+        },
+        {
+          "type": "text",
+          "text": "Помечай вершину при помещении в очередь: B и C оба видят D, но она должна попасть в очередь один раз. В списках смежности все вершины и рёбра занимают O(V+E), столько же работы требуется на обход в худшем случае. Очередь и массив расстояний используют O(V) дополнительной памяти. Для рёбер с различной стоимостью эта очередность сама по себе не даёт минимальную стоимость."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Измени порядок, затем структуру",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Самостоятельно. В графе из примера первым соседом A сделай C, вторым B. Запиши очередь после обработки A и после следующего шага. Кто теперь обнаружит D? Изменится ли расстояние до E?"
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка к обходу",
+          "answer": "Перестановка меняет порядок записи B и C в очередь. Они всё ещё принадлежат одному слою. Присваивай расстояние и запоминай предка при первом добавлении вершины."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор обхода",
+          "answer": "После A в очереди C, B. После C — B, D. Теперь D обнаруживает C, но её расстояние остаётся 2, а расстояние до E — 3."
+        },
+        {
+          "type": "question",
+          "prompt": "Как проверить ([{}) и почему недостаточно посчитать только число скобок?",
+          "answer": "После чтения ([{} стек ещё ждёт ] и ). Следующий ) не совпадает с вершиной ]. Счётчик глубины не различит типы незакрытых уровней."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-stack",
+            "cpp-queue",
+            "alg-bfs-dfs",
+            "alg-complexity"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Сохранённое решение 20 · проверка скобок",
+              "url": "https://github.com/kayyooo23/cpp-practice/blob/939dcf9141d214f78fc34c75b94e30e69af2a4cc/leetcode/stacks/20_valid_parentheses.cpp"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

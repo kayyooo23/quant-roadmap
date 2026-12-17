@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-debug-sanitizers-review-1",
+  "release": "r2-input-expressions-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -77,6 +77,10 @@
     "cpp-compilers": "GCC, Clang и MSVC: режимы языка, флаги и диагностика",
     "cpp-gtest": "GoogleTest: поведение, граничные проверки и CTest",
     "cpp-debugger": "Отладчик C++: точки останова, шаги и стек вызовов",
-    "cpp-sanitizers": "Санитайзеры и Valgrind: что обнаруживают проверки памяти"
+    "cpp-sanitizers": "Санитайзеры и Valgrind: что обнаруживают проверки памяти",
+    "cpp-io": "Ввод и вывод C++ с cin, cout и getline",
+    "cpp-typing": "Статические типы C++ и выбор представления",
+    "cpp-arith": "Арифметика C++: деление, остаток и границы",
+    "cpp-logic": "Логические операторы C++ и короткое замыкание"
   }
 }

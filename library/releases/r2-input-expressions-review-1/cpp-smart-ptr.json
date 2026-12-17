@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-input-expressions-review-1",
+  "topicId": "cpp-smart-ptr",
+  "sections": [
+    {
+      "id": "contract",
+      "title": "Кто отвечает за уничтожение объекта?",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Допустим, один объект Sample со значением 42 нужен сначала фабрике, затем вызывающему коду, а функции печати нужен только доступ. После каждого шага выясняй две вещи: кто уничтожит объект и до какого момента можно читать 42? unique_ptr выражает единоличное владение, const Sample& — заимствование, а const Sample* позволяет дополнительно выразить отсутствие объекта через nullptr. Параметр unique_ptr<Sample> по значению принимает владение. make_unique связывает объект с владельцем сразу при создании."
+        },
+        {
+          "type": "question",
+          "prompt": "Можно ли построить второй unique_ptr из owner.get()?",
+          "answer": "Нет. Оба будут считать себя единственным ответственным за удаление. Чтение через get() допустимо, пока владелец обеспечивает время жизни. Передавай владение самим unique_ptr через перемещение."
+        }
+      ]
+    },
+    {
+      "id": "move",
+      "title": "Один Sample через get, move, release и reset",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Предскажи, где появится строка destroy 42. Во всех строках до reset речь об одном Sample по одному адресу. В таблице A обозначает этот адрес."
+        },
+        {
+          "type": "table",
+          "caption": "Что хранится после каждого действия",
+          "columns": [
+            "Действие",
+            "Владелец или ответственный",
+            "Состояние Sample"
+          ],
+          "rows": [
+            [
+              "make_unique(42)",
+              "source хранит A.",
+              "Создан."
+            ],
+            [
+              "source.get()",
+              "source по-прежнему хранит A. observer заимствует A.",
+              "Тот же объект."
+            ],
+            [
+              "auto destination = std::move(source) — инициализация нового владельца перемещением",
+              "source пуст, destination хранит A.",
+              "Тот же объект. Переместился владелец."
+            ],
+            [
+              "raw = destination.release()",
+              "destination пуст. Код обязан немедленно передать raw получателю с подходящим удалением.",
+              "Продолжает жить."
+            ],
+            [
+              "std::unique_ptr<Sample> recovered{raw}",
+              "recovered хранит A; прежний сырой адрес теперь только заимствован.",
+              "Тот же объект."
+            ],
+            [
+              "recovered.reset()",
+              "recovered пуст. Прежние заимствованные адреса больше не используются.",
+              "Деструктор вызван ровно один раз."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "std::move преобразует source в выражение, для которого можно выбрать операцию перемещения. В этой инициализации владение передаёт перемещающий конструктор unique_ptr. Сам Sample остаётся по прежнему адресу."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cassert>\n#include <iostream>\n#include <memory>\n#include <utility>\n\nstruct Sample {\n    explicit Sample(int number) : value(number) {}\n    ~Sample() { std::cout << \"destroy \" << value << '\\n'; }\n    int value;\n};\n\nint main() {\n    auto source = std::make_unique<Sample>(42);\n    const Sample* observer = source.get();\n    std::cout << \"get: \" << observer->value << '\\n';\n\n    auto destination = std::move(source);\n    assert(!source && destination.get() == observer);\n    std::cout << \"move: \" << observer->value << '\\n';\n\n    Sample* raw = destination.release();\n    std::unique_ptr<Sample> recovered{raw};\n    assert(!destination && recovered.get() == observer);\n    std::cout << \"release and adopt: \" << recovered->value << '\\n';\n\n    recovered.reset();\n    assert(!recovered);\n    std::cout << \"owner empty\\n\";\n}"
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "get: 42\nmove: 42\nrelease and adopt: 42\ndestroy 42\nowner empty"
+        },
+        {
+          "type": "text",
+          "text": "В паре release и принятия адреса нет промежуточного действия, способного выбросить исключение. Конструктор из обычного указателя со стандартным deleter объявлен noexcept. Для обычной передачи между владельцами используй move: тогда отдельного шага с сырым адресом вообще не будет. release нужен на границе с API, которое принимает ответственность за ресурс. reset() освобождает текущий ресурс и оставляет пустого владельца. reset(newAddress) принимает новый адрес и освобождает старый. Передавать собственный get() в reset нельзя: после удаления внутри останется висячий адрес."
+        }
+      ]
+    },
+    {
+      "id": "deleter",
+      "title": "Правило освобождения должно пережить передачу ресурса",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Сопоставляй создание и освобождение: new T соответствует delete, new T[n] — delete[] через unique_ptr<T[]>, fopen — fclose, malloc — free. Для обычной последовательности vector также хранит размер. Пользовательский deleter может хранить состояние, например дескриптор пула. release возвращает только адрес, поэтому при повторном принятии нужно заранее обеспечить совместимый deleter и его состояние. Перемещение самого владельца переносит указатель вместе с правилом освобождения."
+        },
+        {
+          "type": "question",
+          "prompt": "Нужно вызвать функцию, которая только читает FILE. Владение передавать?",
+          "answer": "Нет. Достаточно заимствованного адреса из get() при живом владельце. Для функции, принимающей ответственность, проверь контракт, включая случай неудачи: кто закрывает дескриптор после ошибки?"
+        }
+      ]
+    },
+    {
+      "id": "shared",
+      "title": "Сильный счётчик, слабый наблюдатель и точный момент уничтожения",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "shared_ptr нужен, когда несколько участников независимо продлевают жизнь объекта. Они разделяют управляющий блок. use_count() показывает число сильных владельцев в нашем однопоточном опыте. Создание weak_ptr этот счётчик не меняет. lock() атомарно пытается получить сильного владельца. Проверяй результат lock() и держи его на всё время доступа."
+        },
+        {
+          "type": "table",
+          "caption": "Порядок событий",
+          "columns": [
+            "Действие",
+            "Сильные владельцы",
+            "Результат"
+          ],
+          "rows": [
+            [
+              "make_shared",
+              "1",
+              "first держит Sample."
+            ],
+            [
+              "weak = first",
+              "1",
+              "weak наблюдает."
+            ],
+            [
+              "second = first",
+              "2",
+              "first и second держат Sample."
+            ],
+            [
+              "first.reset()",
+              "1",
+              "Остался second."
+            ],
+            [
+              "during = weak.lock()",
+              "2",
+              "second и during. Успешный lock продлевает жизнь."
+            ],
+            [
+              "second.reset()",
+              "1",
+              "Остался during, Sample жив."
+            ],
+            [
+              "Выход during из блока",
+              "0",
+              "Вызывается деструктор Sample."
+            ],
+            [
+              "weak.lock()",
+              "0",
+              "Пустой shared_ptr. Сам управляющий блок ещё нужен weak."
+            ]
+          ]
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cassert>\n#include <iostream>\n#include <memory>\n\nstruct Sample {\n    int value = 42;\n    ~Sample() { std::cout << \"destroy \" << value << '\\n'; }\n};\n\nint main() {\n    auto first = std::make_shared<Sample>();\n    std::cout << \"first: \" << first.use_count() << '\\n';\n    std::weak_ptr<Sample> weak = first;\n    std::cout << \"weak: \" << weak.use_count() << '\\n';\n    auto second = first;\n    std::cout << \"copy: \" << weak.use_count() << '\\n';\n    first.reset();\n    std::cout << \"first reset: \" << weak.use_count() << '\\n';\n    if (auto during = weak.lock()) {\n        std::cout << \"lock: \" << during.use_count() << '\\n';\n        second.reset();\n        std::cout << \"second reset: \" << during.use_count()\n                  << \", value: \" << during->value << '\\n';\n    }\n    const auto after = weak.lock();\n    assert(!after && weak.expired());\n    std::cout << \"after: \" << weak.use_count() << \", lock empty: \" << !after << '\\n';\n}"
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "first: 1\nweak: 1\ncopy: 2\nfirst reset: 1\nlock: 2\nsecond reset: 1, value: 42\ndestroy 42\nafter: 0, lock empty: 1"
+        },
+        {
+          "type": "text",
+          "text": "При make_shared реализация может совместно выделить память под объект и управляющий блок. Пока есть слабый наблюдатель, эта память в таком случае может оставаться выделенной после деструктора. Время жизни Sample при этом уже закончилось. Счётчик владельцев также не синхронизирует чтение и запись полей Sample из разных потоков."
+        }
+      ]
+    },
+    {
+      "id": "cycle",
+      "title": "Как сильная обратная ссылка удерживает два объекта",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Пусть A владеет B, а B хранит обратную ссылку. Если обе ссылки сильные, сразу после связывания у каждого объекта два владельца: локальный и поле соседа. После сброса обоих локальных владельцев остаётся по одному. Деструкторы не запускаются, поэтому ни одно поле не уничтожается само. В примере weak-наблюдатель позволяет временно вернуть внешний доступ к A и убрать сильную обратную ссылку. В обычной модели родитель владеет ребёнком, а ребёнок хранит weak_ptr на родителя с самого начала."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cassert>\n#include <iostream>\n#include <memory>\n\nstruct Node {\n    explicit Node(char label) : name(label) {}\n    ~Node() { std::cout << \"destroy \" << name << '\\n'; }\n    char name;\n    std::shared_ptr<Node> child;\n    std::shared_ptr<Node> strongParent;\n    std::weak_ptr<Node> weakParent;\n};\n\nint main() {\n    auto a = std::make_shared<Node>('A');\n    auto b = std::make_shared<Node>('B');\n    a->child = b;\n    b->strongParent = a;\n    std::weak_ptr<Node> watchA = a;\n    std::weak_ptr<Node> watchB = b;\n    std::cout << \"cycle: \" << a.use_count() << ' ' << b.use_count() << '\\n';\n    a.reset();\n    b.reset();\n    std::cout << \"locals reset: \" << watchA.use_count() << ' '\n              << watchB.use_count() << '\\n';\n    {\n        auto temporary = watchA.lock();\n        assert(temporary && temporary->child);\n        temporary->child->strongParent.reset();\n        std::cout << \"backlink reset: \" << temporary.use_count() << ' '\n                  << watchB.use_count() << '\\n';\n    }\n    assert(watchA.expired() && watchB.expired());\n\n    auto parent = std::make_shared<Node>('P');\n    auto child = std::make_shared<Node>('C');\n    parent->child = child;\n    child->weakParent = parent;\n    std::cout << \"weak backlink: \" << parent.use_count() << ' '\n              << child.use_count() << '\\n';\n    parent.reset();\n    const auto back = child->weakParent.lock();\n    assert(!back);\n    std::cout << \"parent lock empty: \" << !back << '\\n';\n    child.reset();\n}"
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "cycle: 2 2\nlocals reset: 1 1\nbacklink reset: 1 1\ndestroy A\ndestroy B\nweak backlink: 1 2\ndestroy P\nparent lock empty: 1\ndestroy C"
+        },
+        {
+          "type": "text",
+          "text": "После удаления обратной сильной ссылки A держит только temporary, а B — только поле A.child. Выход из блока уничтожает A. После тела его деструктора уничтожается поле child, и тогда уничтожается B. Во втором случае локальный child продолжает жить после уничтожения P и получает пустой результат lock() при обращении к родителю."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Передвинь границу времени жизни",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В опыте со shared_ptr вынеси результат lock() из блока в переменную main. Сбрось first и second, затем выполни ещё один lock() внутри короткого блока, сбрось первый результат, выйди из короткого блока и попробуй lock() ещё раз. Предскажи сильный счётчик и строку, между которыми появится destroy 42."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Отдельно отметь каждый успешный lock() как нового сильного владельца. weak и вызов expired() владельцев не добавляют."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "После сброса first и second остаётся первый результат, счётчик 1. Второй lock даёт 2. Сброс первого результата оставляет 1. Выход из короткого блока убирает последнего владельца и вызывает деструктор. Последний lock возвращает пустой указатель."
+        },
+        {
+          "type": "question",
+          "prompt": "Как передать единоличного владельца в consume(std::unique_ptr<Sample>)?",
+          "answer": "Вызови consume(std::move(owner)). owner после перемещения пуст. Чтобы до передачи дать функции только чтение, проверь owner и передай *owner в параметр const Sample&. Сформулируй, принимает ли consume пустого владельца."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-raii",
+            "cpp-lifetime",
+            "cpp-pointers",
+            "cpp-move"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · unique_ptr",
+              "url": "https://eel.is/c++draft/unique.ptr"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · shared_ptr",
+              "url": "https://eel.is/c++draft/util.smartptr.shared"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · weak_ptr",
+              "url": "https://eel.is/c++draft/util.smartptr.weak"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · release и reset",
+              "url": "https://eel.is/c++draft/unique.ptr.single.modifiers"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · конструкторы unique_ptr",
+              "url": "https://eel.is/c++draft/unique.ptr.single.ctor"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · weak_ptr::lock",
+              "url": "https://eel.is/c++draft/util.smartptr.weak.obs"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

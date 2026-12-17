@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-input-expressions-review-1",
+  "topicId": "cpp-pimpl",
+  "sections": [
+    {
+      "id": "boundary",
+      "title": "Что остаётся в заголовке и что скрывается",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "History хранит последовательность измерений. Для клиента важны add и last, а выбор между vector и другим внутренним хранилищем можно менять. Pimpl означает pointer to implementation: в публичном заголовке History держит unique_ptr<Impl>, а определение Impl находится в history.cpp. Заголовку больше не нужен vector, клиенты по-прежнему видят размер и интерфейс самого History."
+        },
+        {
+          "type": "table",
+          "caption": "От конструирования до удаления",
+          "columns": [
+            "Действие",
+            "Где нужен полный Impl",
+            "Почему"
+          ],
+          "rows": [
+            [
+              "Клиент объявляет History.",
+              "Клиенту полное определение Impl не нужно.",
+              "Владеющий указатель имеет известный тип и представление."
+            ],
+            [
+              "History строит Impl.",
+              "В history.cpp после определения Impl.",
+              "make_unique должен создать объект известного размера."
+            ],
+            [
+              "Клиент уничтожает History.",
+              "В определении деструктора History в history.cpp.",
+              "default_delete<Impl> должен удалить полный объект."
+            ],
+            [
+              "Перемещающее присваивание.",
+              "В history.cpp.",
+              "Старый Impl цели может уничтожаться при передаче права владения."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Деструктор и перемещающие операции объявлены в заголовке, а определения помещены после определения Impl. В частности, деструктор = default в заголовке мог бы привести к инстанцированию удаления там, где Impl ещё неполон. Конструктор также размещён в .cpp, где можно создать Impl. Явно объявленные move-операции сохраняют семантику перемещения после объявления деструктора. Копирование запрещено; независимую копию нужно отдельно спроектировать и реализовать."
+        }
+      ]
+    },
+    {
+      "id": "opaque-implementation",
+      "title": "Проверь, что клиент компилируется без Impl",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "history.hpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#ifndef ROADMAP_HISTORY_HPP\n#define ROADMAP_HISTORY_HPP\n\n#include <memory>\n#include <optional>\n\nclass History {\n    struct Impl;\n    std::unique_ptr<Impl> data;\n\npublic:\n    History();\n    ~History();\n    History(History&&) noexcept;\n    History& operator=(History&&) noexcept;\n    History(const History&) = delete;\n    History& operator=(const History&) = delete;\n\n    bool add(int value);\n    std::optional<int> last() const noexcept;\n};\n\n#endif"
+        },
+        {
+          "type": "text",
+          "text": "history.cpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include \"history.hpp\"\n#include <vector>\n\nstruct History::Impl {\n    std::vector<int> readings;\n};\n\nHistory::History() : data(std::make_unique<Impl>()) {}\nHistory::~History() = default;\nHistory::History(History&&) noexcept = default;\nHistory& History::operator=(History&&) noexcept = default;\n\nbool History::add(int value) {\n    if (!data) return false;\n    data->readings.push_back(value);\n    return true;\n}\n\nstd::optional<int> History::last() const noexcept {\n    if (!data || data->readings.empty()) return std::nullopt;\n    return data->readings.back();\n}"
+        },
+        {
+          "type": "text",
+          "text": "main.cpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include \"history.hpp\"\n#include <iostream>\n#include <type_traits>\n#include <utility>\n\nstatic_assert(!std::is_copy_constructible_v<History>);\nstatic_assert(std::is_nothrow_move_constructible_v<History>);\n\nint main() {\n    History first;\n    const auto initiallyEmpty = first.last();\n    const auto added = first.add(7);\n    History second = std::move(first);\n    History destination;\n    const auto oldEntry = destination.add(1);\n    destination = std::move(second);\n    const auto value = destination.last();\n    const auto movedFromWrite = first.add(8);\n    if (initiallyEmpty || !added || !oldEntry || value != 7 ||\n        first.last() || second.last() || movedFromWrite) return 1;\n    std::cout << \"last: \" << value.value() << \"\\nsource empty: \" << !first.last() << '\\n';\n}"
+        },
+        {
+          "type": "code",
+          "language": "bat",
+          "code": "cl /nologo /EHsc /std:c++20 /W4 /WX main.cpp history.cpp /Fe:demo.exe\ndemo.exe"
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "last: 7\nsource empty: 1"
+        },
+        {
+          "type": "text",
+          "text": "В этом History пустой data после перемещения проверяется явно. last возвращает отсутствие, а add возвращает false для перемещённого источника. У обычного объекта add может выделять память и выбрасывать исключение. Pimpl уменьшает зависимость клиентских файлов от внутренних заголовков, но добавляет отдельное выделение Impl и доступ через указатель. При неизменных публичном заголовке и условиях сборки клиентский объектный файл можно использовать повторно. Сам приём не гарантирует ABI-совместимость при любом изменении публичного класса, компилятора или настроек."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Измени реализацию за неизменным интерфейсом",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Заменяй в history.cpp vector на deque, оставив используемые операции push_back, empty и back. Определи, какие исходники нужно пересобрать. Затем в тестовой копии попробуй определить ~History() = default в заголовке, убрав определение из .cpp, и скомпилировать клиент отдельно."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Клиент видит declaration Impl. Подумай, где компилятору придётся сформировать вызов default_delete."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Для смены контейнера достаточно пересобрать реализацию и заново скомпоновать с прежним объектом клиента при тех же настройках. Inline-деструктор может потребовать определить удаление там, где тип Impl неполон. Объявление оставляй в заголовке, определение — после Impl в .cpp."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-forward-decl",
+            "cpp-headers",
+            "cpp-smart-ptr",
+            "cpp-rule-of-five"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · деструктор unique_ptr",
+              "url": "https://eel.is/c++draft/unique.ptr.single.dtor"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · default_delete",
+              "url": "https://eel.is/c++draft/unique.ptr.dltr.dflt"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

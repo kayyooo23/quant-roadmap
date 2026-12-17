@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-input-expressions-review-1",
+  "topicId": "cpp-sanitizers",
+  "sections": [
+    {
+      "id": "tool-map",
+      "title": "Какой инструмент отвечает на какой вопрос",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Если тест дал неверное значение из-за > вместо >=, нужен тест контракта и отладчик. Проверки памяти отвечают на другой вопрос: обращалась ли программа в испытанном запуске к памяти допустимым образом. Санитайзер инструментирует сборку. Memcheck из Valgrind запускает программу в поддерживаемой среде и наблюдает операции динамически."
+        },
+        {
+          "type": "table",
+          "caption": "Основные различия",
+          "columns": [
+            "Инструмент",
+            "Что ищет",
+            "Типичная граница"
+          ],
+          "rows": [
+            [
+              "AddressSanitizer",
+              "Многие ошибки доступа к памяти, включая выход за выделение и использование после освобождения.",
+              "Следит за выполненными путями. Доступ за логический размер контейнера может остаться в пределах выделенной памяти."
+            ],
+            [
+              "UndefinedBehaviorSanitizer",
+              "Выбранные виды UB, например переполнение знакового целого, неверный сдвиг или требования к выравниванию.",
+              "Набор и доступность проверок зависят от реализации и флагов."
+            ],
+            [
+              "LeakSanitizer / Memcheck",
+              "Потерянные выделения. Memcheck также обнаруживает многие ошибки доступа и использование неопределённых значений.",
+              "Сверяй поддержку платформы и отличай достижимую память от потерянной."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Нет сообщений для данного прогона — значит только, что включённые проверки на выполненных путях не сообщили об ошибке. Это не заменяет тестов границ, проверки логических инвариантов и воспроизведения реального входа. На Windows в этом примере используется MSVC AddressSanitizer; команды для UBSan или Valgrind относятся к поддерживающим их инструментам и платформам."
+        }
+      ]
+    },
+    {
+      "id": "red-zone",
+      "title": "Посмотри на границу выделения без чтения за ней",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "AddressSanitizer хранит дополнительную информацию о доступности памяти. Для учебного опыта выделим ровно восемь байтов, проверим последний байт и адрес сразу после массива. Само вычисление указателя на один элемент за концом массива допустимо. Разыменовывать его нельзя. Пример только спрашивает диагностический интерфейс ASan о состоянии адреса и не выполняет некорректное обращение."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <cstddef>\n#include <iostream>\n#include <memory>\n#include <sanitizer/asan_interface.h>\n\nint main() {\n    constexpr std::size_t count = 8;\n    auto storage = std::make_unique<unsigned char[]>(count);\n    auto* const first = storage.get();\n    first[count - 1] = 17;\n    const bool lastBlocked = __asan_address_is_poisoned(first + count - 1) != 0;\n    const bool boundaryBlocked = __asan_address_is_poisoned(first + count) != 0;\n    if (lastBlocked || !boundaryBlocked || first[count - 1] != 17) return 1;\n    std::cout << \"last byte blocked: \" << lastBlocked << '\\n';\n    std::cout << \"one-past blocked: \" << boundaryBlocked << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Собери эту диагностическую программу через cl /nologo /EHsc /std:c++20 /Zi /fsanitize=address asan-boundary.cpp. Требуется установленный компонент AddressSanitizer и доступная ему библиотека времени выполнения. Это отдельный опыт, а не способ проверять указатели в прикладном коде. Правильный контракт всё равно должен обеспечивать допустимые индексы и время жизни."
+        },
+        {
+          "type": "text",
+          "text": "Если ASan выдаёт отчёт в реальной проверке, прочитай тип ошибки, размер операции, строку первого доступа и стек вызовов. Для памяти в куче ищи также место выделения и, если память уже освобождена, место освобождения. После исправления повтори тот же вход, добавь тест и запусти остальные сценарии. Первый отчёт иногда указывает на последствие более раннего нарушения."
+        }
+      ]
+    },
+    {
+      "id": "read-report",
+      "title": "Разбери отчёт ASan и проверь защиту индекса",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Опыт с __asan_address_is_poisoned показывает состояние адресов. Для разбора настоящего отчёта отдельная намеренно ошибочная учебная программа выделяет восемь байтов, получает индекс из аргумента и использует прочитанное значение в выводе. Она пропускает проверку границы перед чтением storage[index]. При входе 8 инструментированная программа пытается прочитать один байт за выделением."
+        },
+        {
+          "type": "text",
+          "text": "Запускай этот ошибочный пример только под ASan в отдельном учебном процессе. Отладочные символы нужны, чтобы связать кадры с исходником."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <charconv>\n#include <cstddef>\n#include <iostream>\n#include <memory>\n#include <string_view>\n#include <system_error>\n\nint main(int argc, char* argv[]) {\n    if (argc != 2 || argv[1][0] == '\\0') return 3;\n    const std::string_view input(argv[1]);\n    std::size_t index = 0;\n    const auto parsed = std::from_chars(input.data(), input.data() + input.size(), index);\n    if (parsed.ec != std::errc{} || parsed.ptr != input.data() + input.size()) return 3;\n\n    constexpr std::size_t count = 8;\n    const auto storage = std::make_unique<unsigned char[]>(count);\n    storage[count - 1] = 17;\n    // Deliberate missing bounds check for this standalone ASan exercise.\n    const auto value = storage[index];\n    std::cout << \"value: \" << static_cast<unsigned>(value) << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Проверено в MSVC x64 с /std:c++20 /W4 /WX /Od /Zi /fsanitize=address. В проверке ASAN_OPTIONS=halt_on_error=1:exitcode=23. И обычная сборка, и сборка с NDEBUG завершились кодом 23 по этой настройке. Версии рантайма, символы и настройки меняют формат отчёта и наблюдаемый статус."
+        },
+        {
+          "type": "code",
+          "language": "bat",
+          "code": "cl /nologo /EHsc /std:c++20 /W4 /WX /Od /Zi /fsanitize=address asan-report-probe.cpp\nset ASAN_OPTIONS=halt_on_error=1:exitcode=23\nasan-report-probe.exe 8"
+        },
+        {
+          "type": "text",
+          "text": "Ниже сокращённый фрагмент фактического отчёта. Абсолютные адреса и префиксы путей убраны. В данном запуске рантайм напечатал смещения в исполняемом файле, а относительные строки получены отдельно через llvm-symbolizer и PDB."
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "ERROR: AddressSanitizer: heap-buffer-overflow on address <address> at pc <address> bp <address> sp <address>\nREAD of size 1 at <address> thread T0\n    #0 main asan-report-probe.cpp:19:0\n    #1 invoke_main exe_common.inl:78:0\n<address> is located 0 bytes after 8-byte region [<address>,<address>)\nallocated by thread T0 here:\n    #0 operator new[](unsigned __int64) asan_win_new_array_thunk.cpp:41:0\n    #1 std::make_unique<unsigned char[], 0>(unsigned __int64) memory:3672:0\n    #2 main asan-report-probe.cpp:16:0\n    #3 invoke_main exe_common.inl:78:0"
+        },
+        {
+          "type": "table",
+          "caption": "Четыре части одного отчёта",
+          "columns": [
+            "Признак",
+            "Что видно в этом запуске",
+            "Как читать"
+          ],
+          "rows": [
+            [
+              "Категория и размер",
+              "heap-buffer-overflow, READ of size 1.",
+              "Инструментация обнаружила попытку однобайтового чтения за выделением в куче. Номер индекса из размера доступа вывести нельзя."
+            ],
+            [
+              "Первый пользовательский кадр",
+              "main, asan-report-probe.cpp:19.",
+              "Здесь вычисляется storage[index]. Смотри на сам доступ и происхождение index в этой функции."
+            ],
+            [
+              "Граница участка",
+              "0 байтов после области длиной 8 байтов.",
+              "Адрес совпадает с исключающим концом полуоткрытого диапазона. Для восьми байтов допустимы только индексы 0–7."
+            ],
+            [
+              "Стек выделения",
+              "operator new[], make_unique, main в asan-report-probe.cpp:16.",
+              "Это цепочка создания участка памяти. Она отделена от стека обращения и помогает понять, откуда взялись размер и владелец."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Защищённая версия asan-checked-read.cpp принимает позицию с командной строки. Для того же индекса 8 проверка срабатывает до вычисления data[index]. Индекс хранится в size_t; корректный десятичный ввод разбирается целиком, отрицательное значение и переполнение индекса отвергаются до выбора элемента."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <charconv>\n#include <cstddef>\n#include <iostream>\n#include <memory>\n#include <string_view>\n#include <system_error>\n\nint main(int argc, char* argv[]) {\n    if (argc != 2 || argv[1][0] == '\\0') return 3;\n    const std::string_view input(argv[1]);\n    std::size_t index = 0;\n    const auto parsed = std::from_chars(input.data(), input.data() + input.size(), index);\n    if (parsed.ec != std::errc{} || parsed.ptr != input.data() + input.size()) return 3;\n\n    constexpr std::size_t count = 8;\n    const auto storage = std::make_unique<unsigned char[]>(count);\n    storage[count - 1] = 17;\n    if (index >= count) {\n        std::cerr << \"index outside [0, \" << count << \"): \" << index << '\\n';\n        return 2;\n    }\n    const auto value = storage[index];\n    std::cout << \"value: \" << static_cast<unsigned>(value) << '\\n';\n}"
+        },
+        {
+          "type": "code",
+          "language": "bat",
+          "code": "cl /nologo /EHsc /std:c++20 /W4 /WX /Od /Zi /fsanitize=address asan-checked-read.cpp\nasan-checked-read.exe 8\nasan-checked-read.exe 7"
+        },
+        {
+          "type": "text",
+          "text": "В обеих конфигурациях ввод 8 даёт сообщение index outside [0, 8): 8 и код 2 без ошибки ASan. Ввод 7 печатает value: 17 и завершает процесс кодом 0. Ввод −1 в числовом аргументе отвергается при разборе с кодом 3. Проверка index >= count отклоняет весь хвост диапазона. Проверка index > count пропустила бы первый недопустимый индекс count."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Выбери проверку под наблюдаемую ошибку",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Для области длиной 8 предположи, что отчёт о чтении указывает второй байт после неё: 1 byte after. Какой это индекс при однобайтовых элементах? Запусти защищённую программу с этим индексом и с индексом 0. Затем выбери инструмент для знакового переполнения и для потери выделений."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Число байтов после области отсчитывается от исключающего конца, то есть от индекса 8. Смотри отдельно на статус процесса и на строки отчёта ASan."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Это индекс 9. Защищённая программа отклоняет его с кодом 2, а для 0 выводит value: 0 и код 0. Для знакового переполнения подойдёт соответствующая проверка UBSan, для потери выделений — LeakSanitizer или Memcheck на поддерживаемой платформе."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-debugger",
+            "cpp-ub",
+            "cpp-leaks",
+            "cpp-compilers"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Microsoft Learn · MSVC AddressSanitizer",
+              "url": "https://learn.microsoft.com/en-us/cpp/sanitizers/asan"
+            },
+            {
+              "label": "Clang · UndefinedBehaviorSanitizer",
+              "url": "https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html"
+            },
+            {
+              "label": "Valgrind · руководcтво Memcheck",
+              "url": "https://valgrind.org/docs/manual/mc-manual.html"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

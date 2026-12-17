@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-input-expressions-review-1",
+  "topicId": "cpp-exit-codes",
+  "sections": [
+    {
+      "id": "contract",
+      "title": "Как вызывающий процесс различает результаты",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Инструмент проверки процентов печатает данные в stdout, причины ошибок в stderr и отдаёт вызывающей стороне код завершения. Эти каналы независимы. Текст может быть полезен человеку, а стабильный числовой статус нужен сценариям и CTest. В C++ возврат 0 из main или достижение его конца означает успешное завершение. Макросы EXIT_SUCCESS и EXIT_FAILURE задают переносимый способ указать успех и общую неудачу. Наблюдаемый диапазон и отображение кодов зависят от ОС и оболочки, поэтому произвольный int не следует использовать как переносимый протокол. Небольшие коды 2 и 3 ниже — явный договор этой утилиты."
+        },
+        {
+          "type": "table",
+          "caption": "Договор check_percent",
+          "columns": [
+            "Ввод",
+            "Результат",
+            "Статус"
+          ],
+          "rows": [
+            [
+              "0 или 100",
+              "Запись принята, результат в stdout.",
+              "0"
+            ],
+            [
+              "Отсутствие аргумента, лишний аргумент, пустая строка или 12x",
+              "Неверный синтаксис или форма вызова, сообщение в stderr.",
+              "2"
+            ],
+            [
+              "101, −1 или целое число, не помещающееся в int",
+              "Значение вне допустимого диапазона, сообщение в stderr.",
+              "3"
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Возврат из вспомогательной функции завершает только эту функцию. main должен явно преобразовать или передать результат как код процесса. При обычном return из main автоматические локальные объекты покидают область видимости и уничтожаются. Вызов std::exit из глубины не выполняет обычный возврат из активных функций и не уничтожает их автоматические локальные объекты. Для RAII обычно удобно возвращать статус вверх по вызовам."
+        }
+      ]
+    },
+    {
+      "id": "observe-status",
+      "title": "Проверь код отдельно от текста",
+      "blocks": [
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <charconv>\n#include <iostream>\n#include <string_view>\n#include <system_error>\n\nenum class ExitCode { ok = 0, syntax = 2, range = 3 };\n\nExitCode run(int argc, char* argv[]) {\n    if (argc != 2 || std::string_view(argv[1]).empty()) {\n        std::cerr << \"usage: check_percent INTEGER\\n\";\n        return ExitCode::syntax;\n    }\n\n    const std::string_view input(argv[1]);\n    int number = 0;\n    const char* last = input.data() + input.size();\n    const auto result = std::from_chars(input.data(), last, number);\n    if (result.ptr != last || result.ec == std::errc::invalid_argument) {\n        std::cerr << \"invalid integer\\n\";\n        return ExitCode::syntax;\n    }\n    if (result.ec == std::errc::result_out_of_range || number < 0 || number > 100) {\n        std::cerr << \"outside 0..100\\n\";\n        return ExitCode::range;\n    }\n    std::cout << \"accepted: \" << number << '\\n';\n    return ExitCode::ok;\n}\n\nint main(int argc, char* argv[]) {\n    return static_cast<int>(run(argc, argv));\n}"
+        },
+        {
+          "type": "text",
+          "text": "MSVC собирает пример командой cl /nologo /EHsc /std:c++20 /W4 /WX check_percent.cpp. В PowerShell после запуска внешнего exe читай $LASTEXITCODE. Используй его сразу, прежде чем запускать другую внешнюю команду."
+        },
+        {
+          "type": "code",
+          "language": "powershell",
+          "code": ".\\check_percent.exe 100\n$LASTEXITCODE\n.\\check_percent.exe 12x\n$LASTEXITCODE\n.\\check_percent.exe 101\n$LASTEXITCODE"
+        },
+        {
+          "type": "text",
+          "text": "Ожидаемые статусы 0, 2 и 3. При одновременном хвосте и переполнении этот пример сначала проверяет хвост и отдаёт 2. CTest по умолчанию использует успешное завершение программы, если тест не переопределяет этот контракт свойствами. Поэтому проверка, вписанная только в assert, может исчезнуть под NDEBUG; условный return 1 оставляет её активной и в обычной сборке, и в Release."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Проверь статус и не потеряй его",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Проверь запуски с аргументами 0, 100, 101, +1 и слишком длинным числом. Отдельно запусти без аргументов. Напиши короткое условие PowerShell, которое запоминает код сразу после процесса и создаёт одно сообщение для неверного синтаксиса и другое для выхода за диапазон."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "from_chars для int не допускает начальный плюс. Сохрани значение $LASTEXITCODE в переменную перед следующим внешним вызовом."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "0 и 100 дают код 0. 101 и слишком большое целое дают 3. +1 и вызов без аргумента дают 2. После запуска сохрани $status = $LASTEXITCODE и используй switch ($status) с ветвями 0, 2, 3 и default."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-cmake",
+            "cpp-compile-stages",
+            "cpp-raii",
+            "cpp-std23"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · завершение main",
+              "url": "https://eel.is/c++draft/basic.start.main"
+            },
+            {
+              "label": "Документация PowerShell · LASTEXITCODE",
+              "url": "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_automatic_variables#lastexitcode"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
