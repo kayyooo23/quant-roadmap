@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-debug-sanitizers-review-1",
+  "topicId": "cpp-classes",
+  "sections": [
+    {
+      "id": "invariant",
+      "title": "Как класс защищает допустимые состояния",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В опубликованной главе о композиции Plan хранит приватный vector и не разрешает повторять идентификаторы. Рассмотрим другой инвариант: у склада capacity ≥ 0 и 0 ≤ used ≤ capacity. Если клиент может напрямую присвоить used, он может записать число больше capacity. Закрытое поле и согласованный публичный интерфейс позволяют проверять каждое изменение в одном месте."
+        },
+        {
+          "type": "text",
+          "text": "public доступен вызывающему коду, private — членам класса и его друзьям. Ограничение относится к классу: метод вправе читать private-поля другого объекта того же класса. У class доступ членов по умолчанию private, у struct — public. Оба вида могут иметь конструкторы, методы и явно заданные секции доступа. Инкапсуляция требует, чтобы публичные операции соблюдали контракт: возврат изменяемой ссылки на private-поле обошёл бы проверку."
+        },
+        {
+          "type": "table",
+          "caption": "Склад ёмкостью 5",
+          "columns": [
+            "Действие",
+            "Проверка",
+            "Состояние после"
+          ],
+          "rows": [
+            [
+              "reserve(3)",
+              "3 помещается в доступные 5.",
+              "used = 3, свободно 2."
+            ],
+            [
+              "reserve(4)",
+              "4 больше остатка 2.",
+              "Запрос отклонён, used = 3."
+            ],
+            [
+              "release(1)",
+              "Можно освободить одну занятую позицию.",
+              "used = 2, свободно 3."
+            ],
+            [
+              "release(3)",
+              "Запрошено больше занятых 2.",
+              "Запрос отклонён, used = 2."
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "interface",
+      "title": "Раздели запросы и операции изменения",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "available() возвращает число и помечен const: метод не меняет обычные поля объекта и доступен у const Stock&. reserve и release возвращают bool, потому что запрос можно отклонить без изменения склада. В нестатическом методе обращение к полю относится к текущему объекту через this. Два склада одного класса имеют независимое состояние."
+        },
+        {
+          "type": "text",
+          "text": "Конструктор Stock помечен explicit. Прямая инициализация Stock stock(5) разрешена. Запись Stock stock = 5 объявляет новый объект и использует копирующую инициализацию, при которой этот explicit-конструктор недоступен. Передача int в функцию, принимающую Stock, тоже не выполняет неявное преобразование. Для такого вызова можно явно создать аргумент Stock{5}."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <limits>\n#include <stdexcept>\n\nclass Stock {\n    int capacity;\n    int used = 0;\n\npublic:\n    explicit Stock(int maximum) : capacity(maximum) {\n        if (maximum < 0) throw std::invalid_argument(\"negative capacity\");\n    }\n\n    int available() const noexcept { return capacity - used; }\n\n    bool reserve(int amount) noexcept {\n        if (amount < 0 || amount > available()) return false;\n        used += amount;\n        return true;\n    }\n\n    bool release(int amount) noexcept {\n        if (amount < 0 || amount > used) return false;\n        used -= amount;\n        return true;\n    }\n};\n\nint main() {\n    Stock stock(5);\n    const auto accepted = stock.reserve(3);\n    const auto rejected = stock.reserve(4);\n    const auto freed = stock.release(1);\n    const auto overRelease = stock.release(3);\n    const auto negative = stock.reserve(-1);\n    const Stock& view = stock;\n    if (!accepted || rejected || !freed || overRelease || negative || view.available() != 3)\n        return 1;\n    Stock large(std::numeric_limits<int>::max());\n    const auto fill = large.reserve(std::numeric_limits<int>::max());\n    const auto overflowAttempt = large.reserve(1);\n    if (!fill || overflowAttempt || large.available() != 0) return 1;\n    bool threw = false;\n    try { const Stock invalid(-1); }\n    catch (const std::invalid_argument&) { threw = true; }\n    if (!threw) return 1;\n    std::cout << \"available: \" << view.available() << '\\n';\n    std::cout << \"full available: \" << large.available() << '\\n';\n    std::cout << \"negative capacity rejected: \" << threw << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Сложение выполняется только после проверки amount <= capacity − used. Само проверочное выражение не вычисляет потенциально переполняющееся used + amount. В примере нулевые запросы допустимы и сохраняют состояние. Если предметная область требует хотя бы единицу за операцию, это дополнительное правило интерфейса."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Измени ёмкость, не нарушив инвариант",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Добавь bool resize(int maximum). Для склада с capacity = 5 и used = 3 подбери тесты на уменьшение до 2, уменьшение до 3 и увеличение до 9. Укажи состояние после каждой операции."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Менять capacity можно только после сравнения нового максимума с used. used уже неотрицателен."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "resize(2) возвращает false, остаются 5 и 3. resize(3) разрешён, свободно 0. resize(9) разрешён, свободно 6. Возврат изменяемой ссылки на capacity позволил бы получить отрицательный остаток без вызова resize."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-ctor-dtor",
+            "cpp-composition",
+            "cpp-const"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Принятая глава Roadmap · инвариант плана",
+              "url": "https://kayyooo23.github.io/quant-roadmap/#library/cpp-composition/parts"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · управление доступом",
+              "url": "https://eel.is/c++draft/class.access"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

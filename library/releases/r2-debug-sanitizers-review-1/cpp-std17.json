@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-debug-sanitizers-review-1",
+  "topicId": "cpp-std17",
+  "sections": [
+    {
+      "id": "map",
+      "title": "Какие задачи решают возможности C++17",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В сохранённом упражнении по C++17 вектор сортировался через std::sort. Сам std::sort существовал и до C++17. Здесь разберём изменения стандарта на другом знакомом сценарии: список именованных измерений, часть из которых отсутствует, а сохранённые значения бывают целыми или дробными."
+        },
+        {
+          "type": "table",
+          "caption": "Возможности C++17 по назначению",
+          "columns": [
+            "Средство",
+            "Для чего"
+          ],
+          "rows": [
+            [
+              "std::optional<T>",
+              "Результат есть или отсутствует. Нулевое значение может быть обычным результатом."
+            ],
+            [
+              "std::variant<A, B>",
+              "Набор заранее известных альтернатив с активным типом."
+            ],
+            [
+              "Структурированные привязки и if с инициализацией",
+              "Разобрать пару и ограничить область временной переменной."
+            ],
+            [
+              "if constexpr, вывод аргументов класса, свёртки",
+              "Ветвление по типу, вывод типов из конструктора и обработка пакетов."
+            ],
+            [
+              "Inline-переменные",
+              "Подходящее одинаковое определение в заголовке может использоваться из нескольких единиц трансляции при соблюдении ODR."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Тип измерения в программе — optional<variant<int, double>>. Пустое состояние означает, что измерения не было. Целый 0 и дробный 0.0 имеют активную альтернативу и сохраняют своё значение. Если программа должна сообщать причину отсутствия, одного optional недостаточно; для этой главы причина в модель не входит."
+        }
+      ]
+    },
+    {
+      "id": "walkthrough",
+      "title": "Разбери активную альтернативу и момент проверки",
+      "blocks": [
+        {
+          "type": "table",
+          "caption": "Три записи одного списка",
+          "columns": [
+            "Вход",
+            "Проверка if",
+            "Действие visit"
+          ],
+          "rows": [
+            [
+              "count = int{0}",
+              "optional содержит значение.",
+              "Ветка int печатает 0."
+            ],
+            [
+              "rate = double{2.5}",
+              "optional содержит значение.",
+              "Ветка double печатает 2.5."
+            ],
+            [
+              "loss = nullopt",
+              "optional пуст.",
+              "Посетитель не вызывается."
+            ]
+          ]
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <optional>\n#include <sstream>\n#include <string>\n#include <type_traits>\n#include <utility>\n#include <variant>\n#include <vector>\n\nusing Reading = std::optional<std::variant<int, double>>;\n\nint main() {\n    const std::vector<std::pair<std::string, Reading>> readings{\n        {\"count\", Reading{0}}, {\"rate\", Reading{2.5}}, {\"loss\", std::nullopt}\n    };\n    std::ostringstream out;\n    for (const auto& [name, reading] : readings) {\n        out << name << \": \";\n        if (const auto* active = reading ? &*reading : nullptr; active != nullptr) {\n            std::visit([&out](const auto& measured) {\n                using T = std::decay_t<decltype(measured)>;\n                if constexpr (std::is_same_v<T, int>) out << \"int \" << measured;\n                else out << \"double \" << measured;\n            }, *active);\n        } else {\n            out << \"missing\";\n        }\n        out << '\\n';\n    }\n    const auto text = out.str();\n    if (text != \"count: int 0\\nrate: double 2.5\\nloss: missing\\n\") return 1;\n    std::cout << text;\n}"
+        },
+        {
+          "type": "text",
+          "text": "const auto& [name, reading] привязывается к записи без копирования пары. active имеет область видимости условного оператора, включая else. std::visit выбирает активную альтернативу во время выполнения, а if constexpr выбирает подходящую ветку уже при инстанцировании операции для конкретного типа. В другом variant при некоторых бросающих операциях возможно valueless_by_exception. Для такого объекта std::visit выбросит std::bad_variant_access. В нашем сценарии альтернативы int и double создаются напрямую и остаются неизменными."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Сохрани дробный ноль и добавь альтернативу",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Добавь запись rate0 со значением 0.0 и предскажи вывод. Затем расширь variant строкой с подписью источника. Переделай посетителя так, чтобы строка не печаталась с префиксом double."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Проверка optional отвечает за наличие, а не за значение числа. После добавления третьего типа сделай отдельную ветку if constexpr или перегрузку посетителя."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "rate0 распознаётся как присутствующее double и печатается как rate0: double 0 при текущем формате потока. Для строки проверяй её тип отдельной веткой; оставленный общий else прежнего посетителя дал бы неверную подпись."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-templates",
+            "cpp-variadic",
+            "cpp-std20"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · optional",
+              "url": "https://eel.is/c++draft/optional.syn"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · variant",
+              "url": "https://eel.is/c++draft/variant.syn"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · if constexpr",
+              "url": "https://eel.is/c++draft/stmt.if"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

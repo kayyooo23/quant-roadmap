@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-debug-sanitizers-review-1",
+  "topicId": "cpp-forward-decl",
+  "sections": [
+    {
+      "id": "complete-type",
+      "title": "Когда достаточно имени класса",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "После class Reading; компилятор знает имя класса, но ещё не знает его размер, поля и методы. Это неполный тип. Такой декларации достаточно, чтобы записать указатель или ссылку в API. Позже в нужной единице трансляции подключается определение. Важно, чтобы объявление и определение относились к одной области имён: глобальный Reading и lesson::Reading — разные типы."
+        },
+        {
+          "type": "table",
+          "caption": "Что можно делать с неполным Reading",
+          "columns": [
+            "Операция",
+            "Достаточно class Reading;?",
+            "Почему"
+          ],
+          "rows": [
+            [
+              "Объявить Reading* и функцию, принимающую const Reading&.",
+              "Да.",
+              "Интерфейс может назвать тип без его устройства."
+            ],
+            [
+              "Объявить функцию Reading reload(Reading).",
+              "Да для объявления.",
+              "Определение такой функции и вызов по значению требуют полноты типа."
+            ],
+            [
+              "Разместить Reading field как обычное поле.",
+              "Нет.",
+              "Размер и устройство объекта-держателя зависят от размера Reading."
+            ],
+            [
+              "Вычислить sizeof(Reading) или вызвать reading->value().",
+              "Нет.",
+              "Нужны размер типа либо объявление его членов."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Предварительное объявление полезно, если заголовку действительно хватает имени типа. Когда API хранит объект по значению, наследуется от него или определяет inline-операцию с обращением к членам, подключи нужное определение. Заголовок должен самостоятельно включать собственные необходимые зависимости. Для стандартных типов используй предусмотренный библиотекой заголовок; собственные объявления в namespace std добавлять нельзя."
+        }
+      ]
+    },
+    {
+      "id": "two-translation-units",
+      "title": "Раздели декларацию интерфейса и чтение поля",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В reading.hpp виден только указатель на Reading. reading.cpp включает sensor.hpp, чтобы обратиться к value(). main.cpp включает оба заголовка, так как создаёт конкретный Reading. Указатель в describe заимствован только на время вызова. Нулевой указатель означает отсутствие и даёт −1 в этом учебном интерфейсе; если −1 допустим и как значение, для различения состояний удобнее optional."
+        },
+        {
+          "type": "text",
+          "text": "reading.hpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#ifndef ROADMAP_READING_HPP\n#define ROADMAP_READING_HPP\n\nnamespace lesson {\n\nclass Reading;\nint describe(const Reading* reading);\n\n}\n\n#endif"
+        },
+        {
+          "type": "text",
+          "text": "sensor.hpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#ifndef ROADMAP_SENSOR_HPP\n#define ROADMAP_SENSOR_HPP\n\nnamespace lesson {\n\nclass Reading {\n    int number;\npublic:\n    explicit Reading(int input) noexcept : number(input) {}\n    int value() const noexcept { return number; }\n};\n\n}\n\n#endif"
+        },
+        {
+          "type": "text",
+          "text": "reading.cpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include \"reading.hpp\"\n#include \"sensor.hpp\"\n\nint lesson::describe(const Reading* reading) {\n    return reading ? reading->value() : -1;\n}"
+        },
+        {
+          "type": "text",
+          "text": "main.cpp"
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include \"reading.hpp\"\n#include \"sensor.hpp\"\n#include <iostream>\n\nint main() {\n    const lesson::Reading reading(17);\n    const auto value = lesson::describe(&reading);\n    const auto absent = lesson::describe(nullptr);\n    if (value != 17 || absent != -1) return 1;\n    std::cout << \"reading: \" << value << \"\\nabsent: \" << absent << '\\n';\n}"
+        },
+        {
+          "type": "code",
+          "language": "bat",
+          "code": "cl /nologo /EHsc /std:c++20 /W4 /WX main.cpp reading.cpp /Fe:demo.exe\ndemo.exe"
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "reading: 17\nabsent: -1"
+        },
+        {
+          "type": "text",
+          "text": "После перемещения тела describe в сам заголовок без sensor.hpp любой клиент, который подключил его первым, столкнётся с неполным типом. Если два класса ссылаются друг на друга, часто достаточно объявления второго в заголовке первого и включения определений в .cpp с телами. Два обычных поля по значению друг внутри друга создают рекурсивный размер, поэтому для одного из направлений потребуется другая модель владения или связи."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Найди место, где требуется определение",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В тестовой копии убери #include \"sensor.hpp\" из reading.cpp и попробуй скомпилировать его отдельно. Затем сравни объявления struct Slot { Reading* entry; }; и struct Slot { Reading entry; }; после одного предварительного объявления Reading."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Размер указателя известен без размера цели. В reading.cpp компилятор проверяет имя вызываемого члена."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Объявление Slot с указателем допустимо, а поле по значению требует полного типа. При сборке reading.cpp без sensor.hpp компилятор не может разрешить value() у неполного Reading. Верни include в реализацию."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-headers",
+            "cpp-compile-stages",
+            "cpp-pimpl",
+            "cpp-pointers"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · полные и неполные типы",
+              "url": "https://eel.is/c++draft/basic.types"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

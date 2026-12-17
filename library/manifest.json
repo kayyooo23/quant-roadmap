@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "release": "r2-compilers-gtest-review-1",
+  "release": "r2-debug-sanitizers-review-1",
   "lessons": {
     "cpp-iterators": "Итераторы и их категории",
     "cpp-algorithms": "Алгоритмы STL: поиск, предикаты и сортировка",
@@ -75,6 +75,8 @@
     "cpp-cmake": "CMake: цели, зависимости и конфигурации сборки",
     "cpp-exit-codes": "Коды возврата: результат программы для вызывающей стороны",
     "cpp-compilers": "GCC, Clang и MSVC: режимы языка, флаги и диагностика",
-    "cpp-gtest": "GoogleTest: поведение, граничные проверки и CTest"
+    "cpp-gtest": "GoogleTest: поведение, граничные проверки и CTest",
+    "cpp-debugger": "Отладчик C++: точки останова, шаги и стек вызовов",
+    "cpp-sanitizers": "Санитайзеры и Valgrind: что обнаруживают проверки памяти"
   }
 }

@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-debug-sanitizers-review-1",
+  "topicId": "cpp-compilers",
+  "sections": [
+    {
+      "id": "toolchains",
+      "title": "Что именно сравнивать в двух компиляциях",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В главе о CMake проект запрашивал поддержку C++20, а реальную сборку выполнял MSVC. Чтобы повторить эксперимент другим компилятором, зафиксируй версию, стандарт языка, настройки предупреждений, архитектуру и библиотеку. GCC и Clang обычно вызывают как g++ и clang++ для сборки C++; MSVC вызывает cl. У Clang есть и интерфейс clang-cl с синтаксисом, близким к cl."
+        },
+        {
+          "type": "table",
+          "caption": "Сходные цели, разные флаги",
+          "columns": [
+            "Цель",
+            "GCC / Clang",
+            "MSVC"
+          ],
+          "rows": [
+            [
+              "Выбрать стандарт",
+              "-std=c++20",
+              "/std:c++20"
+            ],
+            [
+              "Проверить распространённые предупреждения",
+              "-Wall -Wextra",
+              "/W4"
+            ],
+            [
+              "Сделать предупреждения ошибками",
+              "-Werror",
+              "/WX"
+            ],
+            [
+              "Получить объектный файл без компоновки",
+              "-c",
+              "/c"
+            ],
+            [
+              "Запросить оптимизацию",
+              "-O2",
+              "/O2"
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "Флаги предупреждений не обещают одинаковый набор диагностик. C++-режим задаёт правила языка, но не делает универсальными расширения компиляторов, ABI и бинарные библиотеки. Совместимость скомпилированных объектов зависит от целевой платформы, ABI, библиотеки времени выполнения и настроек. При сравнении команд сначала убедись, что используются предполагаемый драйвер и заголовки. clang++ -v, g++ --version и cl /Bv помогают записать версию и часть параметров окружения."
+        }
+      ]
+    },
+    {
+      "id": "same-source",
+      "title": "Запусти один исходник с одинаковым контрактом",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Функция nonnegative возвращает самостоятельное беззнаковое значение или отсутствие. std::in_range проверяет представимость до приведения. Для отрицательного входа простое приведение к unsigned дало бы беззнаковое число, а этот интерфейс сообщает отказ. Проверки в main работают и при NDEBUG."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <optional>\n#include <utility>\n\nstd::optional<unsigned> nonnegative(int input) noexcept {\n    if (!std::in_range<unsigned>(input)) return std::nullopt;\n    return static_cast<unsigned>(input);\n}\n\nint main() {\n    const auto zero = nonnegative(0);\n    const auto good = nonnegative(17);\n    const auto bad = nonnegative(-1);\n    if (!zero || *zero != 0U || !good || *good != 17U || bad) return 1;\n    std::cout << \"accepted: \" << *good << \"\\nnegative rejected: \" << !bad << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "Сохрани исходник как portable.cpp. Ниже независимые команды для установленных инструментов на своей платформе. В проверенной среде выполнена команда MSVC. Команды GCC и Clang сверены с руководствами, запусков в этой среде не было. Успех на одном инструменте не подтверждает переносимость на остальных. К GCC и Clang показан -pedantic для диагностик расширений. Для MSVC /permissive- просит более строгий режим разбора языка; /EHsc настраивает обычную обработку исключений C++."
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "g++ -std=c++20 -Wall -Wextra -Werror -pedantic portable.cpp -o portable-gcc\nclang++ -std=c++20 -Wall -Wextra -Werror -pedantic portable.cpp -o portable-clang\ncl /nologo /EHsc /std:c++20 /permissive- /W4 /WX portable.cpp /Fe:portable-msvc.exe"
+        },
+        {
+          "type": "code",
+          "language": "text",
+          "code": "accepted: 17\nnegative rejected: 1"
+        },
+        {
+          "type": "text",
+          "text": "При предупреждении найди конкретное выражение и проверь контракт. Если предупреждение о преобразовании исчезло после static_cast, это показывает явность решения, но само по себе не доказывает допустимость исходного значения. В примере перед приведением есть проверка. Если разные программы используют один интерфейс заголовка, переиспользование исходников не означает, что объектные файлы разных инструментов можно смешивать."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Различи предупреждение и исправление",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "В отдельном исходнике верни double-параметр из функции с результатом int без явного преобразования. Скомпилируй с /W4 /WX у MSVC либо -Wconversion -Werror у GCC или Clang. Предложи способ сохранить дробную часть или явный контракт округления и диапазона."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "У результата int дробной части быть не может. Явное приведение меняет синтаксис, а не задаёт допустимый диапазон входа."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Если дробная часть нужна, выбери возвращаемый double. Если нужен int, сначала реши правило округления, бесконечности, NaN и допустимый диапазон, затем преобразуй только после проверки. Коды и формулировки предупреждений зависят от компилятора."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-compile-stages",
+            "cpp-cmake",
+            "cpp-casts",
+            "cpp-gtest"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Руководство GCC · режимы языка",
+              "url": "https://gcc.gnu.org/onlinedocs/gcc/Standards.html"
+            },
+            {
+              "label": "Руководство Clang · параметры командной строки",
+              "url": "https://clang.llvm.org/docs/CommandGuide/clang.html"
+            },
+            {
+              "label": "Документация Microsoft · параметры компилятора",
+              "url": "https://learn.microsoft.com/en-us/cpp/build/reference/compiler-options-listed-by-category"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

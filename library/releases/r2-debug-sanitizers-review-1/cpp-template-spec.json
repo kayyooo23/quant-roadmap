@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "release": "r2-debug-sanitizers-review-1",
+  "topicId": "cpp-template-spec",
+  "sections": [
+    {
+      "id": "matching",
+      "title": "Как выбирается вариант шаблона класса",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Пусть Tag<T> выводит категорию аргумента типа. Для обычных типов есть первичный шаблон. Для T* хотим один вариант на целое семейство указателей, а для const char* — особое поведение. Частичная специализация оставляет параметр для семейства, полная явно задаёт все аргументы. В программе классифицируются типы: указатель const char* может быть нулевым или не указывать на завершённую нулём строку, поэтому одна классификация не даёт разрешения читать его как текст."
+        },
+        {
+          "type": "table",
+          "caption": "По какому определению строится Tag",
+          "columns": [
+            "Использование",
+            "Какие варианты подходят",
+            "Выбранный вариант"
+          ],
+          "rows": [
+            [
+              "Tag<int>",
+              "Совпадает с первичным шаблоном, но не с T*.",
+              "Первичный."
+            ],
+            [
+              "Tag<const int*>",
+              "Подходит частичный шаблон с T = const int.",
+              "Частичная специализация T*."
+            ],
+            [
+              "Tag<const char*>",
+              "Виден точный полностью специализированный вариант.",
+              "Полная специализация const char*."
+            ],
+            [
+              "Tag<char*>",
+              "Отличается от const char* как аргумент типа.",
+              "Частичная специализация T*."
+            ]
+          ]
+        },
+        {
+          "type": "text",
+          "text": "При выборе частичной специализации компилятор сопоставляет аргументы с её шаблоном. Если подходят две и ни одна не более специализированная, использование неоднозначно. Например, для Pair<int, int> шаблоны Pair<T, T> и Pair<T, int> совпадают, но задают разные условия. Устраняй пересечение явным вариантом для такого случая или меняй дизайн критериев."
+        }
+      ]
+    },
+    {
+      "id": "function-overload",
+      "title": "Когда для функции нужна перегрузка",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Функциональный шаблон можно полностью специализировать. Частичной специализации функционального шаблона в C++ нет. Чтобы обработать семейство T* в обычном вызове, добавь отдельную перегрузку с параметром T*. Она участвует в разрешении перегрузок как шаблон функции; это другой механизм, чем выбор специализации класса. Полная специализация функции задаёт реализацию для конкретного варианта уже выбранного шаблона и не добавляет отдельную перегрузку."
+        },
+        {
+          "type": "code",
+          "language": "cpp",
+          "code": "#include <iostream>\n#include <string_view>\n\ntemplate<class T>\nstruct Tag { static constexpr std::string_view name = \"value\"; };\n\ntemplate<class T>\nstruct Tag<T*> { static constexpr std::string_view name = \"pointer\"; };\n\ntemplate<>\nstruct Tag<const char*> { static constexpr std::string_view name = \"const char pointer\"; };\n\ntemplate<class T>\nconstexpr std::string_view describe(T) { return \"general overload\"; }\n\ntemplate<class T>\nconstexpr std::string_view describe(T*) { return \"pointer overload\"; }\n\ntemplate<class T>\nconstexpr std::string_view exact(T) { return \"general exact\"; }\n\ntemplate<>\nconstexpr std::string_view exact<int>(int) { return \"exact int\"; }\n\nint main() {\n    const int* missing = nullptr;\n    const auto pointer = describe(missing);\n    const auto nullToken = describe(nullptr);\n    if (Tag<int>::name != \"value\" || Tag<const int*>::name != \"pointer\" ||\n        Tag<const char*>::name != \"const char pointer\" || Tag<char*>::name != \"pointer\" ||\n        pointer != \"pointer overload\" || nullToken != \"general overload\" ||\n        exact(3) != \"exact int\" || exact(3.0) != \"general exact\") return 1;\n    std::cout << Tag<int>::name << '\\n' << Tag<const int*>::name << '\\n'\n              << Tag<const char*>::name << '\\n' << pointer << '\\n'\n              << nullToken << '\\n' << exact(3) << '\\n';\n}"
+        },
+        {
+          "type": "text",
+          "text": "describe(missing) получает тип const int*, поэтому применима указательная перегрузка даже для нулевого значения. У литерала nullptr тип std::nullptr_t. Из него напрямую не выводится T для параметра T*, и вызов выбирает общий вариант. Если полная специализация должна использоваться в нескольких единицах трансляции, её объявление должно быть доступно до использования, которое потребовало бы неявного инстанцирования. Полная специализация функции не наследует inline от первичного шаблона. В примере exact<int> явно объявлена constexpr, а это делает её inline. Если определение специализации включается из заголовка в несколько единиц трансляции, соблюдай ODR: например, обеспечь собственный inline и допустимые одинаковые определения или оставь в заголовке объявление, а определение вынеси в один исходный файл."
+        }
+      ]
+    },
+    {
+      "id": "practice",
+      "title": "Самостоятельно. Найди совпадения и пересечения",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Предскажи Tag<int**>, Tag<const char> и результат describe(static_cast<const char*>(nullptr)). Затем для Pair<T, T> и Pair<T, int> предложи явную специализацию, которая определит поведение Pair<int, int>."
+        },
+        {
+          "type": "question",
+          "prompt": "Подсказка",
+          "answer": "Шаблон T* снимает один уровень указателя. Полная специализация Tag<const char*> проверяет точный аргумент. При явном приведении nullptr статический тип выражения меняется."
+        },
+        {
+          "type": "question",
+          "prompt": "Разбор",
+          "answer": "Tag<int**> выбирает T* с T = int*. Tag<const char> выбирает первичный шаблон. describe с аргументом типа const char* выбирает указательную перегрузку. Для пересечения определи template<> struct Pair<int, int> с нужным поведением до его использования."
+        },
+        {
+          "type": "related",
+          "ids": [
+            "cpp-templates",
+            "cpp-overload",
+            "cpp-crtp"
+          ]
+        },
+        {
+          "type": "sources",
+          "items": [
+            {
+              "label": "Рабочий проект стандарта C++ · частичная специализация",
+              "url": "https://eel.is/c++draft/temp.spec.partial"
+            },
+            {
+              "label": "Рабочий проект стандарта C++ · явная специализация",
+              "url": "https://eel.is/c++draft/temp.expl.spec"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
